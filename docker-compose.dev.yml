@@ -1,0 +1,18 @@
+# Local development override: adds a private Postgres so the app runs with
+# `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build`.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sentrix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: sentrix
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No published ports: reachable only from the app on the internal network.
+  app:
+    depends_on:
+      - db
+volumes:
+  pgdata:
