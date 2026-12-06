@@ -1,42 +1,194 @@
-# SentriX: Phase 1 foundation (stages 1–2)
+# SentriX — Phase 1 Central Management Platform
 
 One Platform. Complete Security Visibility.
 
-**Included:** Prisma schema (all 14 required models + AuthToken, RolePermission), Auth.js credentials login with lockout and rate limiting, server-side RBAC (`src/lib/permissions.ts`), tenant-scoped data layer (`src/lib/tenant.ts`), append-only audit helper, security headers, health endpoint, Docker/Coolify config, seed, and secure first-admin script.
+A Next.js 14 (App Router) modular monolith — TypeScript, Tailwind CSS, Prisma + PostgreSQL and
+Auth.js — for managing security companies, their customers and sites.
 
-**Not yet built (next stages):** dashboards, company registration/approval UI, customer/site/subscription/notification/audit/integration screens, invitations and password-reset flows, logo upload, MapLibre map, automated tests. Nothing here has been build-tested yet; run the steps below.
+## What's included (Phase 1)
+
+- **Auth**: Auth.js v5 credentials login with account lockout (5 failures → 15 min) and an
+  in-memory sliding-window rate limiter. JWT sessions (8h); user and company status are re-checked
+  from the database on every request, so a suspension takes effect immediately.
+- **RBAC**: server-side role/permission matrix (`src/lib/permissions.ts`) enforced by
+  `requirePermission` / `requireTenant` on every server action, route handler and protected page.
+- **Tenant isolation**: all tenant-owned queries go through `scoped(actor)` / `portalScoped(actor)`
+  and `companyId` is always taken from the server-resolved actor — never from a request body, URL
+  or form field.
+- **Public company registration** → creates a `PENDING` company + its first `COMPANY_ADMIN`
+  (invited state) and notifies platform admins.
+- **Invitations & password reset**: hashed, single-use, expiring `AuthToken`s (invite 7 days,
+  reset 1 hour), a set-password page and an SMTP email abstraction (console fallback when SMTP is
+  not configured).
+- **Platform admin area** (`/admin`): dashboard stats, company list with approve / suspend /
+  activate (confirmation dialogs, audit + notifications), subscription plan editor, users list,
+  read-only filterable + paginated audit log viewer, system announcements and platform settings.
+- **Company workspace** (`/app`): dashboard, company profile edit + logo upload, user management
+  (invite, assign role, suspend, activate), customer CRUD with assigned portal users, site CRUD with
+  search + filters and a MapLibre/OpenStreetMap map, subscription view with history and limit
+  enforcement, integration directory cards, notifications, company settings and a company audit log
+  (COMPANY_ADMIN only).
+- **Customer portal** (`/portal`): dashboard with assigned sites, notifications, service info and
+  editing your own contact details only. Reports and shared incidents show a clear **"Coming soon"**
+  empty state — that data does not exist in Phase 1.
+- **Integration adapters** (`src/modules/integrations`): an `IntegrationAdapter` interface
+  (`testConnection`, `getStatus`) plus a registry and stubs for `frigate`, `traccar`, `drones`,
+  `guard-patrol` and `external-api`. Placeholders only — they never report as "Connected".
+- **Secure logo upload**: PNG / JPEG / WebP only, 2 MB limit, magic-byte check, random UUID
+  filenames under `UPLOAD_DIR`, served through an authenticated route handler
+  (`/api/files/[...path]`).
+- **Audit logging**: append-only helper plus a database trigger (in the init migration) that blocks
+  `UPDATE` and `DELETE` on the `AuditLog` table.
+- Demo records are flagged `isDemo` and rendered with a visible **DEMO** badge.
+
+### Coming soon (labelled in the UI)
+
+Integrations (frigate, traccar, drones, guard-patrol, external-api), reports, shared incidents,
+in-app notification preferences and subscription self-service upgrades. No payment gateway is
+included. There are no dead buttons — anything not implemented is labelled "Coming soon".
+
+## Tech stack
+
+Next.js 14 · TypeScript (strict) · Tailwind CSS · Prisma 5 · PostgreSQL 16 · Auth.js v5 ·
+zod · bcryptjs · nodemailer · MapLibre GL · Vitest. A small shadcn-style component kit is included
+in `src/components/ui` (button, input, dialog, table, toast, badge, skeleton, …).
 
 ## Local setup
+
 ```bash
-cp .env.example .env        # fill DATABASE_URL and AUTH_SECRET (openssl rand -base64 32)
+cp env.example .env          # fill DATABASE_URL and AUTH_SECRET (openssl rand -base64 32)
 npm install
-npx prisma migrate dev --name init   # creates prisma/migrations (COMMIT this folder)
-npm run db:seed                       # roles, plans, integration placeholders (SEED_DEMO=true adds demo data)
-FIRST_ADMIN_EMAIL=you@x.com FIRST_ADMIN_PASSWORD='a-long-passphrase' npm run admin:create
+npx prisma migrate dev       # applies prisma/migrations (COMMIT this folder)
+npm run db:seed              # roles, plans, integration placeholders (SEED_DEMO=true adds demo data)
+FIRST_ADMIN_EMAIL=you@example.com FIRST_ADMIN_PASSWORD='a-long-passphrase' npm run admin:create
 npm run dev
 ```
 
-## Make audit logs tamper-resistant (add to your init migration SQL)
+## Tests
+
+Vitest runs against a **real Postgres**. Point `TEST_DATABASE_URL` at a throwaway database (it is
+truncated between tests); the suite applies migrations and seeds reference data once before running.
+
+```bash
+createdb sentrix_test        # or: CREATE DATABASE sentrix_test;
+TEST_DATABASE_URL="postgresql://user:pass@127.0.0.1:5432/sentrix_test?schema=public" npm test
+```
+
+Coverage: registration, login / lockout, company approval, the invitation + password-reset flow,
+role permissions vs protected actions, customer & site CRUD, subscription limits, customer-portal
+isolation, audit-log append-only (UPDATE/DELETE fail) and **tenant isolation** (Company A can never
+read or mutate Company B's customer, site, user or notification through any action or route).
+
+## Audit-log immutability
+
+The init migration already installs the trigger that makes `AuditLog` append-only:
+
 ```sql
 CREATE OR REPLACE FUNCTION audit_immutable() RETURNS trigger AS $$
 BEGIN RAISE EXCEPTION 'audit logs are append-only'; END; $$ LANGUAGE plpgsql;
 CREATE TRIGGER audit_no_change BEFORE UPDATE OR DELETE ON "AuditLog"
 FOR EACH ROW EXECUTE FUNCTION audit_immutable();
 ```
-(Company/user deletion sets audit FKs to NULL, which is an UPDATE. Use soft deletion for those, which the schema already does.)
+
+(Company/user deletion nulls audit FKs, which is an `UPDATE`; the schema uses soft deletion for
+those.)
 
 ## Deploy on Vultr + Coolify (sentrix.dspng.space)
-1. **VPS:** Ubuntu 22.04/24.04 on Vultr (2 vCPU / 4 GB min). `ufw allow 22,80,443,8000/tcp`, then install Coolify: `curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash`. Open `http://SERVER_IP:8000`, create the admin account immediately.
-2. **DNS:** A record `sentrix.dspng.space` → server IP.
-3. **Git:** push this folder to GitHub. In Coolify: Project → New Resource → Public/Private Repository (add a deploy key for private), Build Pack = **Dockerfile**, port **3000**.
-4. **Database:** New Resource → PostgreSQL 16. Keep it private (do not enable public port). Copy its *internal* connection URL.
-5. **Env vars** (app → Environment Variables): `DATABASE_URL` (internal URL), `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `AUTH_URL=https://sentrix.dspng.space`, `APP_URL=https://sentrix.dspng.space`, `UPLOAD_DIR=/app/uploads`.
-6. **Storage:** add a persistent volume mounted at `/app/uploads`. Enable persistent storage on the Postgres resource.
-7. **Domain/HTTPS:** set the app domain to `https://sentrix.dspng.space`; Coolify issues Let's Encrypt automatically.
-8. **Deploy.** The container runs `prisma migrate deploy` on start (requires committed `prisma/migrations`).
-9. **First admin:** in Coolify, open the app's Terminal and run `FIRST_ADMIN_EMAIL=... FIRST_ADMIN_PASSWORD='...' npx tsx scripts/create-admin.ts`. Never store the password in Coolify env permanently. Also run the seed once: `npx tsx prisma/seed.ts` (without SEED_DEMO in production).
-10. **Test:** `https://sentrix.dspng.space/api/health` returns `{"status":"ok"}`; log in; confirm HTTP redirects to HTTPS.
-11. **Backups:** Coolify → Postgres → Backups (scheduled, S3-compatible target recommended). Manual: `pg_dump -Fc -U sentrix sentrix > sentrix.dump`; restore: `pg_restore -c -d sentrix sentrix.dump`. Also snapshot the uploads volume. Test a restore before go-live.
+
+### 1. VPS and Coolify
+
+1. Create an Ubuntu 22.04/24.04 Vultr instance (2 vCPU / 4 GB minimum).
+2. On the server: `ufw allow 22,80,443,8000/tcp`, then install Coolify:
+   `curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash`.
+3. Open `http://SERVER_IP:8000` and create the Coolify admin account immediately.
+
+### 2. DNS
+
+Add an **A record** `sentrix.dspng.space` → your server IP (in your DNS provider for `dspng.space`).
+Wait for it to propagate before enabling HTTPS in Coolify.
+
+### 3. Application resource (GitHub → Coolify)
+
+1. In Coolify: **Project → New Resource → Public/Private Repository**, choose this GitHub repo and
+   branch `main`. (For a private repo, add the shown deploy key to GitHub.)
+2. **Build Pack = Dockerfile**, **Port = 3000**, base directory `/`.
+3. The container runs `npx prisma migrate deploy && node server.js` on start, so committed
+   `prisma/migrations` are applied automatically on every deploy.
+
+### 4. PostgreSQL resource
+
+1. **New Resource → PostgreSQL 16**. Do **not** enable a public port (keep it private).
+2. Copy its **internal** connection URL — this is your `DATABASE_URL`.
+3. Enable persistent storage for the database resource.
+
+### 5. Environment variables (app → Environment Variables)
+
+| Key | Value |
+| --- | --- |
+| `DATABASE_URL` | the internal Postgres URL from step 4 |
+| `AUTH_SECRET` | `openssl rand -base64 32` (generate your own) |
+| `AUTH_TRUST_HOST` | `true` |
+| `AUTH_URL` | `https://sentrix.dspng.space` |
+| `APP_URL` | `https://sentrix.dspng.space` |
+| `UPLOAD_DIR` | `/app/uploads` |
+| `SMTP_HOST` | your SMTP host (optional — see below) |
+| `SMTP_PORT` | e.g. `587` |
+| `SMTP_USER` | SMTP username |
+| `SMTP_PASS` | SMTP password |
+| `MAIL_FROM` | e.g. `SentriX <no-reply@sentrix.dspng.space>` |
+
+If the SMTP variables are omitted, outgoing email is logged to the container console instead of
+being sent — useful while staging.
+
+### 6. Persistent storage for uploads
+
+Add a **persistent volume mounted at `/app/uploads`** to the app resource. Without it, uploaded
+logos are lost on redeploy.
+
+### 7. Auto-deploy on push
+
+In the resource's **Webhooks** tab, copy the **GitHub webhook URL** and add it to the repo
+(Settings → Webhooks) with content type `application/json`, the push event. Coolify then redeploys
+`main` on every push. (Alternatively, connect the GitHub App in Coolify for automatic deploys.)
+
+### 8. Domain + HTTPS
+
+Set the app resource's **Domain** to `https://sentrix.dspng.space` and enable HTTPS — Coolify
+provisions a Let's Encrypt certificate automatically once DNS resolves.
+
+### 9. Run the seed and create the first admin (once)
+
+Open the app resource's **Terminal** in Coolify and run:
+
+```bash
+npx tsx prisma/seed.ts
+FIRST_ADMIN_EMAIL=you@example.com FIRST_ADMIN_NAME='Platform Admin' FIRST_ADMIN_PASSWORD='a-long-passphrase' npx tsx scripts/create-admin.ts
+```
+
+Do **not** store `FIRST_ADMIN_PASSWORD` in the permanent environment variables. The script refuses
+to run if a platform admin already exists. Run the seed **without** `SEED_DEMO` in production.
+
+### 10. Smoke test
+
+`https://sentrix.dspng.space/api/health` → `{"status":"ok"}`. Then log in at `/login`, register a
+test company, approve it from `/admin`, and confirm the site map renders.
+
+### 11. Backup and restore
+
+Coolify → PostgreSQL resource → **Backups** (schedule them to an S3-compatible target). Manual:
+
+```bash
+# Backup
+pg_dump -Fc -U sentrix sentrix > sentrix-$(date +%F).dump
+# Restore (destructive)
+pg_restore -c --no-owner -d sentrix sentrix-2026-01-01.dump
+# Uploads volume backup
+tar czf uploads-$(date +%F).tgz -C /app uploads
+```
+
+Back up the uploads volume too, and test a restore before go-live.
 
 ## Assumptions
-Rate limiting is in-memory (single container). JWT sessions (8h) with the user and company status re-checked from the DB every request, so suspension takes effect immediately. Payments are not integrated; `Subscription.externalPaymentRef` is reserved.
+
+Rate limiting is in-memory (fine for a single container; move to Redis if you scale horizontally).
+Payments are not integrated; `Subscription.externalPaymentRef` is reserved for a future gateway.
