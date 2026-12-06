@@ -19,7 +19,8 @@ export async function getActiveSubscription(companyId: string) {
 
 export async function usage(companyId: string) {
   const [users, customers, sites] = await Promise.all([
-    prisma.companyMembership.count({ where: { companyId, user: { deletedAt: null, status: { not: "INVITED" } } } }),
+    // Seats include pending invitations so the plan limit cannot be exceeded by inviting.
+    prisma.companyMembership.count({ where: { companyId, user: { deletedAt: null } } }),
     prisma.customer.count({ where: { companyId, deletedAt: null } }),
     prisma.site.count({ where: { companyId, deletedAt: null } }),
   ]);

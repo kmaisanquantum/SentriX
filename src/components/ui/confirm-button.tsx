@@ -10,14 +10,14 @@ import { useToast } from "./toast";
  * Renders a button that opens a confirmation dialog before invoking a server action.
  * The action always re-checks permissions server-side; this is only a UX safeguard.
  */
-export function ConfirmButton({
+export function ConfirmButton<T extends Record<string, string>>({
   label,
   title,
   description,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   action,
-  fields = {},
+  fields,
   variant = "default",
   size = "md",
   successMessage,
@@ -27,8 +27,8 @@ export function ConfirmButton({
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  action: (fields: Record<string, string>) => Promise<ActionResult>;
-  fields?: Record<string, string>;
+  action: (fields: T) => Promise<ActionResult>;
+  fields: T;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
   successMessage?: string;
