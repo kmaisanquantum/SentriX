@@ -18,5 +18,15 @@ services:
       - uploads:/app/uploads
     ports:
       - "3000:3000"
+    networks:
+      - coolify
+      - default
 volumes:
   uploads:
+networks:
+  # Coolify puts all its managed resources (apps, databases, services) on the
+  # `coolify` network. Without this the app container cannot reach a Coolify-
+  # managed PostgreSQL resource.
+  coolify:
+    external: true
+    name: coolify
