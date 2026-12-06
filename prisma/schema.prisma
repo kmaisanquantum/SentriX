@@ -1,138 +1,188 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+generator client {
+  provider = "prisma-client-js"
+}
 
-enum UserStatus { INVITED ACTIVE SUSPENDED }
-enum CompanyStatus { PENDING ACTIVE SUSPENDED REJECTED }
-enum AccountStatus { ACTIVE INACTIVE }
-enum SiteStatus { ACTIVE INACTIVE }
-enum SubscriptionStatus { TRIAL ACTIVE EXPIRED SUSPENDED CANCELLED }
-enum PlanTier { STARTER GROWTH PROFESSIONAL ENTERPRISE }
-enum IntegrationStatus { NOT_CONFIGURED CONFIGURED CONNECTED ERROR }
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum CompanyStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SiteStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum PlanTier {
+  STARTER
+  GROWTH
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum IntegrationStatus {
+  NOT_CONFIGURED
+  CONFIGURED
+  CONNECTED
+  ERROR
+}
 
 model Role {
-  id          String @id @default(uuid())
-  key         String @unique // PLATFORM_SUPER_ADMIN, COMPANY_ADMIN, OPERATIONS_MANAGER, SUPERVISOR, SECURITY_OFFICER, CUSTOMER_ADMIN, CUSTOMER_VIEWER
+  id          String              @id @default(uuid())
+  key         String              @unique // PLATFORM_SUPER_ADMIN, COMPANY_ADMIN, OPERATIONS_MANAGER, SUPERVISOR, SECURITY_OFFICER, CUSTOMER_ADMIN, CUSTOMER_VIEWER
   name        String
   permissions RolePermission[]
   memberships CompanyMembership[]
   customerUsers CustomerUser[]
 }
+
 model Permission {
-  id    String @id @default(uuid())
-  key   String @unique // e.g. customers:write
+  id    String           @id @default(uuid())
+  key   String           @unique // e.g. customers:write
   roles RolePermission[]
 }
+
 model RolePermission {
   roleId       String
   permissionId String
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
   @@id([roleId, permissionId])
 }
 
 model User {
-  id            String @id @default(uuid())
-  email         String @unique
-  name          String
-  phone         String?
-  passwordHash  String?
-  status        UserStatus @default(INVITED)
-  isPlatformAdmin Boolean @default(false)
-  failedLogins  Int @default(0)
-  lockedUntil   DateTime?
-  lastLoginAt   DateTime?
-  isDemo        Boolean @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  deletedAt     DateTime?
-  memberships   CompanyMembership[]
-  customerUsers CustomerUser[]
-  tokens        AuthToken[]
-  auditLogs     AuditLog[]
+  id              String              @id @default(uuid())
+  email           String              @unique
+  name            String
+  phone           String?
+  passwordHash    String?
+  status          UserStatus          @default(INVITED)
+  isPlatformAdmin Boolean             @default(false)
+  failedLogins    Int                 @default(0)
+  lockedUntil     DateTime?
+  lastLoginAt     DateTime?
+  isDemo          Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  deletedAt       DateTime?
+  memberships     CompanyMembership[]
+  customerUsers   CustomerUser[]
+  tokens          AuthToken[]
+  auditLogs       AuditLog[]
 }
 
 // Invitation + password-reset tokens (store only the SHA-256 hash).
 model AuthToken {
-  id        String @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
   type      String // INVITE | RESET
-  tokenHash String @unique
+  tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
-  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, type])
 }
 
 model Company {
-  id            String @id @default(uuid())
-  slug          String @unique
-  name          String
-  registrationNumber String?
-  country       String
-  province      String?
-  city          String?
-  address       String?
-  contactPerson String
-  email         String
-  phone         String?
-  website       String?
-  description   String?
-  logoPath      String?
-  status        CompanyStatus @default(PENDING)
-  approvedAt    DateTime?
-  isDemo        Boolean @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  deletedAt     DateTime?
-  memberships   CompanyMembership[]
-  customers     Customer[]
-  sites         Site[]
-  subscriptions Subscription[]
-  notifications Notification[]
-  auditLogs     AuditLog[]
-  integrationConfigs IntegrationConfiguration[]
+  id                  String                     @id @default(uuid())
+  slug                String                     @unique
+  name                String
+  registrationNumber  String?
+  country             String
+  province            String?
+  city                String?
+  address             String?
+  contactPerson       String
+  email               String
+  phone               String?
+  website             String?
+  description         String?
+  logoPath            String?
+  status              CompanyStatus              @default(PENDING)
+  approvedAt          DateTime?
+  isDemo              Boolean                    @default(false)
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+  deletedAt           DateTime?
+  memberships         CompanyMembership[]
+  customers           Customer[]
+  sites               Site[]
+  subscriptions       Subscription[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  integrationConfigs  IntegrationConfiguration[]
+
   @@index([status])
 }
 
 model CompanyMembership {
-  id        String @id @default(uuid())
+  id        String   @id @default(uuid())
   userId    String
   companyId String
   roleId    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  role      Role    @relation(fields: [roleId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id])
+
   @@unique([userId, companyId])
   @@index([companyId])
 }
 
 model Customer {
-  id        String @id @default(uuid())
-  companyId String // tenant owner
-  name      String
+  id                 String        @id @default(uuid())
+  companyId          String // tenant owner
+  name               String
   registrationNumber String?
-  contactPerson String?
-  email     String?
-  phone     String?
-  address   String?
-  industry  String?
-  status    AccountStatus @default(ACTIVE)
-  serviceNotes String?
-  isDemo    Boolean @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  deletedAt DateTime?
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  sites     Site[]
-  users     CustomerUser[]
+  contactPerson      String?
+  email              String?
+  phone              String?
+  address            String?
+  industry           String?
+  status             AccountStatus @default(ACTIVE)
+  serviceNotes       String?
+  isDemo             Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  deletedAt          DateTime?
+  company            Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sites              Site[]
+  users              CustomerUser[]
+
   @@index([companyId, status])
 }
 
 model CustomerUser {
-  id         String @id @default(uuid())
+  id         String   @id @default(uuid())
   userId     String
   customerId String
   companyId  String // denormalised tenant owner
@@ -141,86 +191,90 @@ model CustomerUser {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   role       Role     @relation(fields: [roleId], references: [id])
+
   @@unique([userId, customerId])
   @@index([companyId])
 }
 
 model Site {
-  id         String @id @default(uuid())
-  companyId  String // tenant owner
-  customerId String
-  name       String
-  reference  String
-  category   String?
-  address    String?
-  province   String?
-  city       String?
-  latitude   Float?
-  longitude  Float?
+  id            String     @id @default(uuid())
+  companyId     String // tenant owner
+  customerId    String
+  name          String
+  reference     String
+  category      String?
+  address       String?
+  province      String?
+  city          String?
+  latitude      Float?
+  longitude     Float?
   contactPerson String?
   contactPhone  String?
   description   String?
-  status     SiteStatus @default(ACTIVE)
-  isDemo     Boolean @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  deletedAt  DateTime?
-  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer   Customer @relation(fields: [customerId], references: [id])
+  status        SiteStatus @default(ACTIVE)
+  isDemo        Boolean    @default(false)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+  company       Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer      Customer   @relation(fields: [customerId], references: [id])
+
   @@unique([companyId, reference])
   @@index([companyId, customerId])
 }
 
 model SubscriptionPlan {
-  id           String @id @default(uuid())
-  tier         PlanTier @unique
+  id           String         @id @default(uuid())
+  tier         PlanTier       @unique
   name         String
   description  String?
-  monthlyPrice Decimal @db.Decimal(12, 2)
-  annualPrice  Decimal @db.Decimal(12, 2)
+  monthlyPrice Decimal        @db.Decimal(12, 2)
+  annualPrice  Decimal        @db.Decimal(12, 2)
   maxUsers     Int
   maxCustomers Int
   maxSites     Int
   modules      String[]
-  active       Boolean @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
   subscriptions Subscription[]
 }
 
 // One row per period; history = all rows for a company. Payment fields reserved for later.
 model Subscription {
-  id        String @id @default(uuid())
-  companyId String
-  planId    String
-  status    SubscriptionStatus @default(TRIAL)
-  startsAt  DateTime @default(now())
-  renewsAt  DateTime?
-  endedAt   DateTime?
+  id                 String             @id @default(uuid())
+  companyId          String
+  planId             String
+  status             SubscriptionStatus @default(TRIAL)
+  startsAt           DateTime           @default(now())
+  renewsAt           DateTime?
+  endedAt            DateTime?
   externalPaymentRef String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  plan      SubscriptionPlan @relation(fields: [planId], references: [id])
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  company            Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plan               SubscriptionPlan   @relation(fields: [planId], references: [id])
+
   @@index([companyId, status])
 }
 
 model Notification {
-  id        String @id @default(uuid())
+  id        String    @id @default(uuid())
   companyId String? // null = platform-level / system-wide
   userId    String? // null = visible to all in scope
   type      String
   title     String
   body      String?
   readAt    DateTime?
-  createdAt DateTime @default(now())
-  company   Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  company   Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
   @@index([companyId, createdAt])
 }
 
 // Append-only: the app exposes no update/delete. DB trigger in migration blocks them too (see README).
 model AuditLog {
-  id         String @id @default(uuid())
+  id         String   @id @default(uuid())
   userId     String?
   companyId  String?
   action     String
@@ -231,30 +285,40 @@ model AuditLog {
   createdAt  DateTime @default(now())
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
   @@index([companyId, createdAt])
   @@index([userId])
 }
 
+// Simple key/value store for platform-wide settings edited in /admin/settings.
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
 model Integration {
-  id          String @id @default(uuid())
-  key         String @unique // frigate, traccar, drones, guard-patrol, external-api
+  id          String                     @id @default(uuid())
+  key         String                     @unique // frigate, traccar, drones, guard-patrol, external-api
   name        String
   category    String
   description String
   docsUrl     String?
-  available   Boolean @default(false) // false = placeholder, not implemented
+  available   Boolean                    @default(false) // false = placeholder, not implemented
   configs     IntegrationConfiguration[]
 }
+
 model IntegrationConfiguration {
-  id            String @id @default(uuid())
+  id            String            @id @default(uuid())
   companyId     String
   integrationId String
   status        IntegrationStatus @default(NOT_CONFIGURED)
   settings      Json? // secrets must be encrypted before storage in later phases
   lastCheckedAt DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  company       Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  integration   Integration @relation(fields: [integrationId], references: [id])
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  integration   Integration       @relation(fields: [integrationId], references: [id])
+
   @@unique([companyId, integrationId])
 }
