@@ -93,7 +93,7 @@ FOR EACH ROW EXECUTE FUNCTION audit_immutable();
 (Company/user deletion nulls audit FKs, which is an `UPDATE`; the schema uses soft deletion for
 those.)
 
-## Deploy on Vultr + Coolify (sentrix.dspng.space)
+## Deploy on Vultr + Coolify (sentrix.dspng.tech)
 
 ### 1. VPS and Coolify
 
@@ -104,7 +104,7 @@ those.)
 
 ### 2. DNS
 
-Add an **A record** `sentrix.dspng.space` → your server IP (in your DNS provider for `dspng.space`).
+Add an **A record** `sentrix.dspng.tech` → your server IP (in your DNS provider for `dspng.space`).
 Wait for it to propagate before enabling HTTPS in Coolify.
 
 ### 3. Application resource (GitHub → Coolify)
@@ -128,14 +128,14 @@ Wait for it to propagate before enabling HTTPS in Coolify.
 | `DATABASE_URL` | the internal Postgres URL from step 4 |
 | `AUTH_SECRET` | `openssl rand -base64 32` (generate your own) |
 | `AUTH_TRUST_HOST` | `true` |
-| `AUTH_URL` | `https://sentrix.dspng.space` |
-| `APP_URL` | `https://sentrix.dspng.space` |
+| `AUTH_URL` | `https://sentrix.dspng.tech` |
+| `APP_URL` | `https://sentrix.dspng.tech` |
 | `UPLOAD_DIR` | `/app/uploads` |
 | `SMTP_HOST` | your SMTP host (optional — see below) |
 | `SMTP_PORT` | e.g. `587` |
 | `SMTP_USER` | SMTP username |
 | `SMTP_PASS` | SMTP password |
-| `MAIL_FROM` | e.g. `SentriX <no-reply@sentrix.dspng.space>` |
+| `MAIL_FROM` | e.g. `SentriX <no-reply@sentrix.dspng.tech>` |
 
 If the SMTP variables are omitted, outgoing email is logged to the container console instead of
 being sent — useful while staging.
@@ -153,7 +153,7 @@ In the resource's **Webhooks** tab, copy the **GitHub webhook URL** and add it t
 
 ### 8. Domain + HTTPS
 
-Set the app resource's **Domain** to `https://sentrix.dspng.space` and enable HTTPS — Coolify
+Set the app resource's **Domain** to `https://sentrix.dspng.tech` and enable HTTPS — Coolify
 provisions a Let's Encrypt certificate automatically once DNS resolves.
 
 ### 9. Run the seed and create the first admin (once)
@@ -170,7 +170,7 @@ to run if a platform admin already exists. Run the seed **without** `SEED_DEMO` 
 
 ### 10. Smoke test
 
-`https://sentrix.dspng.space/api/health` → `{"status":"ok"}`. Then log in at `/login`, register a
+`https://sentrix.dspng.tech/api/health` → `{"status":"ok"}`. Then log in at `/login`, register a
 test company, approve it from `/admin`, and confirm the site map renders.
 
 ### 11. Backup and restore

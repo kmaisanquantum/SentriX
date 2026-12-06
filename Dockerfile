@@ -14,12 +14,15 @@ RUN npm run build
 
 FROM base AS runner
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
-COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+# Prisma CLI + engines are devDependencies and are NOT traced into the standalone
+# node_modules, so `npx prisma migrate deploy` would fail at runtime. Copy the full
+# node_modules last so prisma (and everything else) is available in the container.
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/scripts ./scripts
 RUN mkdir -p /app/uploads && chown -R node:node /app
 USER node
 EXPOSE 3000
