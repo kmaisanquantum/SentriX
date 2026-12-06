@@ -1,0 +1,27 @@
+# Local/self-hosted reference. In Coolify, create PostgreSQL as a managed resource instead.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sentrix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: sentrix
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # No ports published: database is reachable only on the internal network.
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      DATABASE_URL: postgresql://sentrix:${POSTGRES_PASSWORD}@db:5432/sentrix?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET}
+      AUTH_TRUST_HOST: "true"
+      AUTH_URL: ${APP_URL}
+      APP_URL: ${APP_URL}
+      UPLOAD_DIR: /app/uploads
+    volumes: [uploads:/app/uploads]
+    ports: ["3000:3000"]
+volumes:
+  pgdata:
+  uploads:
