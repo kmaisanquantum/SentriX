@@ -76,6 +76,14 @@ describe("customer portal isolation", () => {
     expect(await prisma.auditLog.count({ where: { action: "portal.profile.updated", userId: portal.id } })).toBe(1);
   });
 
+  it("denies portal access when the customer account is inactive", async () => {
+    const { mine, portal } = await buildPortalFixture();
+    await prisma.customer.update({ where: { id: mine.id }, data: { status: "INACTIVE" } });
+
+    actAs(portal.id);
+    expect(await getActor()).toBeNull();
+  });
+
   it("only marks notifications belonging to the portal user's own company", async () => {
     const { company, portal } = await buildPortalFixture();
     const mineNotification = await prisma.notification.create({

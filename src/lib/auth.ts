@@ -31,7 +31,7 @@ export async function authorizeCredentials(
   }
 
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || !user.passwordHash || user.deletedAt || user.status === "SUSPENDED") {
+  if (!user || !user.passwordHash || user.deletedAt || user.status !== "ACTIVE") {
     await recordAudit({ userId: user?.id ?? null, action: "auth.login.failed", entityType: "User", ipAddress: ip, metadata: { email, reason: "unknown_or_inactive" } });
     return null;
   }
@@ -56,7 +56,7 @@ export async function authorizeCredentials(
     return null;
   }
 
-  // A user who was only invited must set a password first; passwordHash present means they can log in.
+  // Only ACTIVE users reach this point; invited and suspended accounts are rejected above.
   await prisma.user.update({
     where: { id: user.id },
     data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() },

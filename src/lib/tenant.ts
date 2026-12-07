@@ -95,7 +95,7 @@ export async function getActor(): Promise<Actor | null> {
     };
   }
 
-  const portalLink = user.customerUsers.find((cu) => !cu.customer.deletedAt);
+  const portalLink = user.customerUsers.find((cu) => !cu.customer.deletedAt && cu.customer.status === "ACTIVE");
   if (portalLink) {
     const roleKey = portalLink.role.key as RoleKey;
     if (!isCustomerRole(roleKey)) return null;
@@ -114,7 +114,7 @@ export async function getActor(): Promise<Actor | null> {
       roleKey,
       permissions: portalLink.role.permissions.map((rp) => rp.permission.key as PermissionKey),
       customerIds: user.customerUsers
-        .filter((cu) => cu.companyId === portalLink.companyId && !cu.customer.deletedAt)
+        .filter((cu) => cu.companyId === portalLink.companyId && !cu.customer.deletedAt && cu.customer.status === "ACTIVE")
         .map((cu) => cu.customerId),
       isCustomerPortal: true,
     };
@@ -226,7 +226,7 @@ export function portalScoped(actor: Actor) {
     async customer(customerId: string) {
       if (!customerIds.includes(customerId)) throw new ForbiddenError("Customer not found.");
       const customer = await prisma.customer.findFirst({
-        where: { id: customerId, companyId, deletedAt: null },
+        where: { id: customerId, companyId, deletedAt: null, status: "ACTIVE" },
       });
       if (!customer) throw new ForbiddenError("Customer not found.");
       return customer;

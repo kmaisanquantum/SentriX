@@ -147,6 +147,14 @@ export async function setPasswordAction(_prev: FormState, formData: FormData): P
     return { ok: false, message: "This link is invalid, expired, or has already been used. Request a new one." };
   }
 
+  const user = await prisma.user.findUnique({
+    where: { id: consumed.userId },
+    select: { status: true, deletedAt: true },
+  });
+  if (!user || user.deletedAt || user.status === "SUSPENDED") {
+    return { ok: false, message: "This account is not active. Contact your administrator." };
+  }
+
   const passwordHash = await bcrypt.hash(password, 12);
   await prisma.user.update({
     where: { id: consumed.userId },

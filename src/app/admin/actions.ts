@@ -7,6 +7,7 @@ import { requirePlatformAdmin } from "@/lib/tenant";
 import { recordAudit } from "@/lib/audit";
 import { notify, platformNotificationWhere } from "@/lib/notifications";
 import { getPlatformSettings, savePlatformSettings } from "@/lib/platform";
+import { sendCompanyApprovedEmail } from "@/lib/email";
 import { errorMessage } from "@/lib/errors";
 import { announcementSchema, planSchema, settingsSchema, subscriptionChangeSchema } from "@/lib/validation";
 import { runAction, type ActionResult, type FormState } from "@/lib/action";
@@ -29,6 +30,7 @@ export async function approveCompanyAction(fields: { companyId: string }): Promi
     const { userId } = await requirePlatformAdmin();
     const company = await prisma.company.findUnique({ where: { id: fields.companyId } });
     if (!company || company.deletedAt) throw new Error("Company not found.");
+    const wasPending = company.status === "PENDING";
 
     const defaultPlan = await prisma.subscriptionPlan.findUnique({ where: { tier: "STARTER" } });
     await prisma.$transaction(async (tx) => {
@@ -53,6 +55,15 @@ export async function approveCompanyAction(fields: { companyId: string }): Promi
 
     await recordAudit({ userId, companyId: company.id, action: "company.approved", entityType: "Company", entityId: company.id });
     await notifyCompanyAdmins(company.id, "Company approved", `${company.name} has been approved and is now active.`);
+    if (wasPending) {
+      const admins = await prisma.companyMembership.findMany({
+        where: { companyId: company.id, role: { key: "COMPANY_ADMIN" } },
+        include: { user: { select: { email: true, name: true } } },
+      });
+      await Promise.allSettled(
+        admins.map((admin) => sendCompanyApprovedEmail(admin.user.email, admin.user.name, company.name)),
+      );
+    }
     revalidatePath("/admin/companies");
     revalidatePath(`/admin/companies/${company.id}`);
     revalidatePath("/admin");

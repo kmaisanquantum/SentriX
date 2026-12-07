@@ -13,6 +13,19 @@ export const dynamic = "force-dynamic";
 
 export default async function IntegrationsPage() {
   const actor = await requireTenant();
+  if (!actor.permissions.includes("integrations:read")) {
+    return (
+      <div>
+        <PageHeader title="Integrations" />
+        <Card>
+          <CardContent>
+            <EmptyState title="Access restricted" description="You do not have permission to view integrations." />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   if (!(await hasModule(actor.companyId!, "integrations"))) {
     return (
       <div>

@@ -64,6 +64,9 @@ describe("role permissions vs protected actions", () => {
     expect(perms).not.toContain("sites:write");
     expect(perms).not.toContain("users:write");
     expect(perms).not.toContain("company:write");
+    expect(perms).not.toContain("company:read");
+    expect(perms).not.toContain("subscriptions:read");
+    expect(perms).not.toContain("integrations:read");
     expect(perms).toContain("customers:read");
     expect(perms).toContain("sites:read");
 

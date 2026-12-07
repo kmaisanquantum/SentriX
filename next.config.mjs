@@ -8,5 +8,11 @@ const headers = [
 export default {
   output: "standalone",
   poweredByHeader: false,
+  experimental: {
+    serverActions: {
+      // Logo uploads are validated up to 2 MB; Next's default 1 MB action limit would reject them first.
+      bodySizeLimit: "3mb",
+    },
+  },
   async headers() { return [{ source: "/:path*", headers }]; },
 };

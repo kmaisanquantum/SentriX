@@ -37,12 +37,15 @@ describe("credentials login", () => {
     expect(blocked).toBeNull();
   });
 
-  it("refuses suspended users and users that have not set a password", async () => {
+  it("refuses suspended users, invited users, and users that have not set a password", async () => {
     const company = await createCompany();
     await createMember(company.id, "SUPERVISOR", { email: "suspended@user.test", status: "SUSPENDED" });
     await createMember(company.id, "SUPERVISOR", { email: "invited@user.test", status: "INVITED", password: null });
+    // Registration stores a password before platform approval; the INVITED status must still block login.
+    await createMember(company.id, "SUPERVISOR", { email: "pending@user.test", status: "INVITED" });
 
     expect(await authorizeCredentials({ email: "suspended@user.test", password: TEST_PASSWORD })).toBeNull();
     expect(await authorizeCredentials({ email: "invited@user.test", password: TEST_PASSWORD })).toBeNull();
+    expect(await authorizeCredentials({ email: "pending@user.test", password: TEST_PASSWORD })).toBeNull();
   });
 });

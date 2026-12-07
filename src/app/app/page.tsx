@@ -57,6 +57,8 @@ export default async function WorkspaceDashboard() {
     integrationConfigs.map((config) => [config.integration.key, config.status]),
   );
   const isDemo = actor.isDemo;
+  const modules = limits.subscription?.plan.modules ?? [];
+  const perms = actor.permissions;
 
   return (
     <div>
@@ -114,9 +116,11 @@ export default async function WorkspaceDashboard() {
               />
             )}
             <div className="pt-1">
-              <Link href="/app/subscription" className="text-sm font-medium text-brand-600 hover:underline">
-                View subscription &amp; history →
-              </Link>
+              {perms.includes("subscriptions:read") ? (
+                <Link href="/app/subscription" className="text-sm font-medium text-brand-600 hover:underline">
+                  View subscription &amp; history →
+                </Link>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -133,9 +137,11 @@ export default async function WorkspaceDashboard() {
               </div>
             ))}
             <div className="pt-1">
-              <Link href="/app/integrations" className="text-sm font-medium text-brand-600 hover:underline">
-                Integration directory →
-              </Link>
+              {perms.includes("integrations:read") && modules.includes("integrations") ? (
+                <Link href="/app/integrations" className="text-sm font-medium text-brand-600 hover:underline">
+                  Integration directory →
+                </Link>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -209,14 +215,22 @@ export default async function WorkspaceDashboard() {
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              { href: "/app/customers", label: "Manage customers", hint: "Register and assign customer accounts" },
-              { href: "/app/sites", label: "Manage protected sites", hint: "Add sites and map their locations" },
-              { href: "/app/users", label: "Invite team members", hint: "Add users and assign roles" },
-              { href: "/app/settings", label: "Company profile", hint: "Update details and logo" },
-              ...(limits.subscription?.plan.modules.includes("reports")
+              ...(perms.includes("customers:read") && modules.includes("customers")
+                ? [{ href: "/app/customers", label: "Manage customers", hint: "Register and assign customer accounts" }]
+                : []),
+              ...(perms.includes("sites:read") && modules.includes("sites")
+                ? [{ href: "/app/sites", label: "Manage protected sites", hint: "Add sites and map their locations" }]
+                : []),
+              ...(perms.includes("users:read")
+                ? [{ href: "/app/users", label: "Invite team members", hint: "Add users and assign roles" }]
+                : []),
+              ...(perms.includes("company:read")
+                ? [{ href: "/app/settings", label: "Company profile", hint: "Update details and logo" }]
+                : []),
+              ...(perms.includes("reports:read") && modules.includes("reports")
                 ? [{ href: "/app/reports", label: "Customer reports", hint: "Create and share reports" }]
                 : []),
-              ...(limits.subscription?.plan.modules.includes("incidents")
+              ...(perms.includes("incidents:read") && modules.includes("incidents")
                 ? [{ href: "/app/incidents", label: "Incidents", hint: "Record and share incidents" }]
                 : []),
             ].map((action) => (

@@ -2,6 +2,7 @@ import { requireTenant, scoped } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { DemoBadge, StatusBadge } from "@/components/ui/badge";
 import { CompanyProfileForm } from "./profile-form";
 
@@ -9,6 +10,19 @@ export const dynamic = "force-dynamic";
 
 export default async function CompanyProfilePage() {
   const actor = await requireTenant();
+  if (!actor.permissions.includes("company:read")) {
+    return (
+      <div>
+        <PageHeader title="Company profile" />
+        <Card>
+          <CardContent>
+            <EmptyState title="Access restricted" description="You do not have permission to view the company profile." />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const scope = scoped(actor);
   const company = await prisma.company.findUniqueOrThrow({ where: { id: scope.companyId } });
   const canWrite = actor.permissions.includes("company:write");
