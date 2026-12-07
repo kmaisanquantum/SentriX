@@ -3,13 +3,26 @@ import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DemoBadge, StatusBadge } from "@/components/ui/badge";
-import { Alert } from "@/components/ui/empty-state";
+import { Alert, EmptyState } from "@/components/ui/empty-state";
 import { CompanySettingsForm } from "./settings-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function CompanySettingsPage() {
   const actor = await requireTenant();
+  if (!actor.permissions.includes("company:read")) {
+    return (
+      <div>
+        <PageHeader title="Company settings" />
+        <Card>
+          <CardContent>
+            <EmptyState title="Access restricted" description="You do not have permission to view company settings." />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const scope = scoped(actor);
   const company = await prisma.company.findUniqueOrThrow({ where: { id: scope.companyId } });
   const canWrite = actor.permissions.includes("company:write");

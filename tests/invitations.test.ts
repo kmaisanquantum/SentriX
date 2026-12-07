@@ -131,4 +131,29 @@ describe("invitations and password reset", () => {
     expect(tokens).toHaveLength(1);
     expect(await prisma.auditLog.count({ where: { action: "user.password.reset_requested" } })).toBe(1);
   });
+
+  it("refuses to reactivate a suspended user with an outstanding password token", async () => {
+    const company = await createCompany();
+    const user = await createMember(company.id, "SUPERVISOR", {
+      email: "suspended-token@user.test",
+      status: "SUSPENDED",
+      password: null,
+    });
+    const raw = await createInviteToken(user.id);
+
+    const state = await setPasswordAction(
+      null,
+      toFormData({
+        token: raw,
+        type: "INVITE",
+        password: "A-brand-new-passphrase-1",
+        confirmPassword: "A-brand-new-passphrase-1",
+      }),
+    );
+
+    expect(state?.ok).toBe(false);
+    const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(unchanged.status).toBe("SUSPENDED");
+    expect(unchanged.passwordHash).toBeNull();
+  });
 });

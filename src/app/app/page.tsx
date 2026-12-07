@@ -57,6 +57,8 @@ export default async function WorkspaceDashboard() {
     integrationConfigs.map((config) => [config.integration.key, config.status]),
   );
   const isDemo = actor.isDemo;
+  const modules = limits.subscription?.plan.modules ?? [];
+  const perms = actor.permissions;
 
   return (
     <div>
@@ -67,59 +69,72 @@ export default async function WorkspaceDashboard() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Users" value={userCount} hint={limits.max.users ? `of ${limits.max.users} seats` : undefined} />
-        <StatCard label="Customers" value={customerCount} hint={limits.max.customers ? `of ${limits.max.customers}` : undefined} />
+        <StatCard label="Users" value={userCount} hint={perms.includes("subscriptions:read") && limits.max.users ? `of ${limits.max.users} seats` : undefined} />
+        <StatCard label="Customers" value={customerCount} hint={perms.includes("subscriptions:read") && limits.max.customers ? `of ${limits.max.customers}` : undefined} />
         <StatCard label="Sites" value={siteCount} hint={`${activeSites} active`} />
         <StatCard label="Reports" value={reportCount} hint="Customer reports" />
         <StatCard label="Incidents" value={incidentCount} hint="Recorded incidents" />
-        <StatCard
-          label="Subscription"
-          value={limits.subscription ? limits.subscription.plan.name : "None"}
-          hint={limits.subscription ? `${limits.subscription.status} · renews ${formatDate(limits.subscription.renewsAt)}` : "No active plan"}
-        />
+        {perms.includes("subscriptions:read") ? (
+          <StatCard
+            label="Subscription"
+            value={limits.subscription ? limits.subscription.plan.name : "None"}
+            hint={limits.subscription ? `${limits.subscription.status} · renews ${formatDate(limits.subscription.renewsAt)}` : "No active plan"}
+          />
+        ) : null}
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Plan usage</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {limits.subscription ? (
-              (["users", "customers", "sites"] as LimitKind[]).map((kind) => {
-                const used = limits.current[kind];
-                const max = limits.max[kind];
-                const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
-                return (
-                  <div key={kind}>
-                    <div className="mb-1 flex justify-between text-sm">
-                      <span className="capitalize text-slate-700">{LIMIT_LABEL[kind]}</span>
-                      <span className="text-slate-500">
-                        {used} / {max}
-                      </span>
+        {perms.includes("subscriptions:read") ? (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Plan usage</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {limits.subscription ? (
+                (["users", "customers", "sites"] as LimitKind[]).map((kind) => {
+                  const used = limits.current[kind];
+                  const max = limits.max[kind];
+                  const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+                  return (
+                    <div key={kind}>
+                      <div className="mb-1 flex justify-between text-sm">
+                        <span className="capitalize text-slate-700">{LIMIT_LABEL[kind]}</span>
+                        <span className="text-slate-500">
+                          {used} / {max}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-full rounded-full ${pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand-600"}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full ${pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand-600"}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <EmptyState
-                title="No active subscription"
-                description="Your company has no active plan. Contact platform support to activate a subscription."
-              />
-            )}
-            <div className="pt-1">
-              <Link href="/app/subscription" className="text-sm font-medium text-brand-600 hover:underline">
-                View subscription &amp; history →
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+                  );
+                })
+              ) : (
+                <EmptyState
+                  title="No active subscription"
+                  description="Your company has no active plan. Contact platform support to activate a subscription."
+                />
+              )}
+              <div className="pt-1">
+                <Link href="/app/subscription" className="text-sm font-medium text-brand-600 hover:underline">
+                  View subscription &amp; history →
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Company</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-slate-600">
+              <p>{company?.description || "No company description yet."}</p>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>
@@ -133,9 +148,11 @@ export default async function WorkspaceDashboard() {
               </div>
             ))}
             <div className="pt-1">
-              <Link href="/app/integrations" className="text-sm font-medium text-brand-600 hover:underline">
-                Integration directory →
-              </Link>
+              {perms.includes("integrations:read") && modules.includes("integrations") ? (
+                <Link href="/app/integrations" className="text-sm font-medium text-brand-600 hover:underline">
+                  Integration directory →
+                </Link>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -209,14 +226,22 @@ export default async function WorkspaceDashboard() {
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              { href: "/app/customers", label: "Manage customers", hint: "Register and assign customer accounts" },
-              { href: "/app/sites", label: "Manage protected sites", hint: "Add sites and map their locations" },
-              { href: "/app/users", label: "Invite team members", hint: "Add users and assign roles" },
-              { href: "/app/settings", label: "Company profile", hint: "Update details and logo" },
-              ...(limits.subscription?.plan.modules.includes("reports")
+              ...(perms.includes("customers:read") && modules.includes("customers")
+                ? [{ href: "/app/customers", label: "Manage customers", hint: "Register and assign customer accounts" }]
+                : []),
+              ...(perms.includes("sites:read") && modules.includes("sites")
+                ? [{ href: "/app/sites", label: "Manage protected sites", hint: "Add sites and map their locations" }]
+                : []),
+              ...(perms.includes("users:read")
+                ? [{ href: "/app/users", label: "Invite team members", hint: "Add users and assign roles" }]
+                : []),
+              ...(perms.includes("company:read")
+                ? [{ href: "/app/settings", label: "Company profile", hint: "Update details and logo" }]
+                : []),
+              ...(perms.includes("reports:read") && modules.includes("reports")
                 ? [{ href: "/app/reports", label: "Customer reports", hint: "Create and share reports" }]
                 : []),
-              ...(limits.subscription?.plan.modules.includes("incidents")
+              ...(perms.includes("incidents:read") && modules.includes("incidents")
                 ? [{ href: "/app/incidents", label: "Incidents", hint: "Record and share incidents" }]
                 : []),
             ].map((action) => (

@@ -39,15 +39,17 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       label: "Administration",
       items: [
         ...(perms.includes("users:read") ? [{ href: "/app/users", label: "Users" }] : []),
-        ...(modules.includes("integrations") ? [{ href: "/app/integrations", label: "Integrations" }] : []),
+        ...(perms.includes("integrations:read") && modules.includes("integrations")
+          ? [{ href: "/app/integrations", label: "Integrations" }]
+          : []),
       ],
     },
     {
       label: "Account",
       items: [
-        { href: "/app/profile", label: "Company profile" },
-        { href: "/app/subscription", label: "Subscription" },
-        { href: "/app/settings", label: "Company settings" },
+        ...(perms.includes("company:read") ? [{ href: "/app/profile", label: "Company profile" }] : []),
+        ...(perms.includes("subscriptions:read") ? [{ href: "/app/subscription", label: "Subscription" }] : []),
+        ...(perms.includes("company:read") ? [{ href: "/app/settings", label: "Company settings" }] : []),
         ...(perms.includes("audit:read") ? [{ href: "/app/audit", label: "Audit log" }] : []),
       ],
     },

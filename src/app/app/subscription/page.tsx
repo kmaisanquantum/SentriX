@@ -12,6 +12,19 @@ export const dynamic = "force-dynamic";
 
 export default async function SubscriptionPage() {
   const actor = await requireTenant();
+  if (!actor.permissions.includes("subscriptions:read")) {
+    return (
+      <div>
+        <PageHeader title="Subscription" />
+        <Card>
+          <CardContent>
+            <EmptyState title="Access restricted" description="You do not have permission to view subscription information." />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const scope = scoped(actor);
 
   const [limits, history] = await Promise.all([

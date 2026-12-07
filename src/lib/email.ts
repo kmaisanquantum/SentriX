@@ -65,3 +65,11 @@ export async function sendRegistrationReceivedEmail(to: string, name: string, co
     text: `Hello ${name},\n\nThank you for registering ${companyName} on SentriX. Your application is now pending review by our platform team. We will be in touch once it has been approved.`,
   });
 }
+
+export async function sendCompanyApprovedEmail(to: string, name: string, companyName: string) {
+  await sendMail({
+    to,
+    subject: `${companyName} has been approved on SentriX`,
+    text: `Hello ${name},\n\n${companyName} has been approved. You can now sign in to your workspace at ${appUrl("/login")}.`,
+  });
+}
