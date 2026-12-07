@@ -69,61 +69,72 @@ export default async function WorkspaceDashboard() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Users" value={userCount} hint={limits.max.users ? `of ${limits.max.users} seats` : undefined} />
-        <StatCard label="Customers" value={customerCount} hint={limits.max.customers ? `of ${limits.max.customers}` : undefined} />
+        <StatCard label="Users" value={userCount} hint={perms.includes("subscriptions:read") && limits.max.users ? `of ${limits.max.users} seats` : undefined} />
+        <StatCard label="Customers" value={customerCount} hint={perms.includes("subscriptions:read") && limits.max.customers ? `of ${limits.max.customers}` : undefined} />
         <StatCard label="Sites" value={siteCount} hint={`${activeSites} active`} />
         <StatCard label="Reports" value={reportCount} hint="Customer reports" />
         <StatCard label="Incidents" value={incidentCount} hint="Recorded incidents" />
-        <StatCard
-          label="Subscription"
-          value={limits.subscription ? limits.subscription.plan.name : "None"}
-          hint={limits.subscription ? `${limits.subscription.status} · renews ${formatDate(limits.subscription.renewsAt)}` : "No active plan"}
-        />
+        {perms.includes("subscriptions:read") ? (
+          <StatCard
+            label="Subscription"
+            value={limits.subscription ? limits.subscription.plan.name : "None"}
+            hint={limits.subscription ? `${limits.subscription.status} · renews ${formatDate(limits.subscription.renewsAt)}` : "No active plan"}
+          />
+        ) : null}
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Plan usage</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {limits.subscription ? (
-              (["users", "customers", "sites"] as LimitKind[]).map((kind) => {
-                const used = limits.current[kind];
-                const max = limits.max[kind];
-                const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
-                return (
-                  <div key={kind}>
-                    <div className="mb-1 flex justify-between text-sm">
-                      <span className="capitalize text-slate-700">{LIMIT_LABEL[kind]}</span>
-                      <span className="text-slate-500">
-                        {used} / {max}
-                      </span>
+        {perms.includes("subscriptions:read") ? (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Plan usage</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {limits.subscription ? (
+                (["users", "customers", "sites"] as LimitKind[]).map((kind) => {
+                  const used = limits.current[kind];
+                  const max = limits.max[kind];
+                  const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+                  return (
+                    <div key={kind}>
+                      <div className="mb-1 flex justify-between text-sm">
+                        <span className="capitalize text-slate-700">{LIMIT_LABEL[kind]}</span>
+                        <span className="text-slate-500">
+                          {used} / {max}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-full rounded-full ${pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand-600"}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full ${pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand-600"}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <EmptyState
-                title="No active subscription"
-                description="Your company has no active plan. Contact platform support to activate a subscription."
-              />
-            )}
-            <div className="pt-1">
-              {perms.includes("subscriptions:read") ? (
+                  );
+                })
+              ) : (
+                <EmptyState
+                  title="No active subscription"
+                  description="Your company has no active plan. Contact platform support to activate a subscription."
+                />
+              )}
+              <div className="pt-1">
                 <Link href="/app/subscription" className="text-sm font-medium text-brand-600 hover:underline">
                   View subscription &amp; history →
                 </Link>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Company</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-slate-600">
+              <p>{company?.description || "No company description yet."}</p>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>
