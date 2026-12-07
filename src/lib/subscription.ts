@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { notify } from "./notifications";
 import { LimitError } from "./errors";
 
 export type LimitKind = "users" | "customers" | "sites";
@@ -9,12 +10,55 @@ export const LIMIT_LABEL: Record<LimitKind, string> = {
   sites: "sites",
 };
 
+/**
+ * Marks subscriptions whose renewal date has passed as EXPIRED and notifies company admins.
+ * Runs opportunistically on subscription reads, which is enough for a single-container Phase 1
+ * deployment; a scheduled job can call the same function later.
+ */
+export async function expireDueSubscriptions(): Promise<void> {
+  const now = new Date();
+  const due = await prisma.subscription.findMany({
+    where: { status: { in: ["TRIAL", "ACTIVE"] }, renewsAt: { lte: now } },
+    include: { plan: { select: { name: true } } },
+  });
+
+  for (const subscription of due) {
+    const updated = await prisma.subscription.updateMany({
+      where: { id: subscription.id, status: { in: ["TRIAL", "ACTIVE"] } },
+      data: { status: "EXPIRED", endedAt: now },
+    });
+    if (updated.count === 0) continue;
+
+    const admins = await prisma.companyMembership.findMany({
+      where: { companyId: subscription.companyId, role: { key: "COMPANY_ADMIN" } },
+      select: { userId: true },
+    });
+    await Promise.all(
+      admins.map((admin) =>
+        notify({
+          companyId: subscription.companyId,
+          userId: admin.userId,
+          type: "subscription.expired",
+          title: "Subscription expired",
+          body: `Your ${subscription.plan.name} plan expired on ${now.toISOString().slice(0, 10)}. Contact platform support to renew.`,
+        }),
+      ),
+    );
+  }
+}
+
 export async function getActiveSubscription(companyId: string) {
+  await expireDueSubscriptions();
   return prisma.subscription.findFirst({
     where: { companyId, status: { in: ["TRIAL", "ACTIVE"] } },
     orderBy: { createdAt: "desc" },
     include: { plan: true },
   });
+}
+
+export async function hasModule(companyId: string, module: string): Promise<boolean> {
+  const subscription = await getActiveSubscription(companyId);
+  return subscription ? subscription.plan.modules.includes(module) : false;
 }
 
 export async function usage(companyId: string) {

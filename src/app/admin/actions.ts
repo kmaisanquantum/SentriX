@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin } from "@/lib/tenant";
 import { recordAudit } from "@/lib/audit";
-import { notify } from "@/lib/notifications";
+import { notify, platformNotificationWhere } from "@/lib/notifications";
 import { getPlatformSettings, savePlatformSettings } from "@/lib/platform";
 import { errorMessage } from "@/lib/errors";
 import { announcementSchema, planSchema, settingsSchema, subscriptionChangeSchema } from "@/lib/validation";
@@ -103,6 +103,7 @@ export async function updatePlanAction(_prev: FormState, formData: FormData): Pr
         maxUsers: rest.maxUsers,
         maxCustomers: rest.maxCustomers,
         maxSites: rest.maxSites,
+        modules: rest.modules,
         active: rest.active,
       },
     });
@@ -165,17 +166,55 @@ export async function changeSubscriptionAction(fields: {
     const plan = await prisma.subscriptionPlan.findUnique({ where: { id: planId } });
     if (!plan) throw new Error("Plan not found.");
 
-    await prisma.subscription.create({
-      data: {
-        companyId,
-        planId,
-        status: status as never,
-        renewsAt: renewsAt ? new Date(renewsAt) : null,
-        endedAt: status === "CANCELLED" || status === "EXPIRED" ? new Date() : null,
-      },
+    await prisma.$transaction(async (tx) => {
+      const now = new Date();
+      // Close any open subscription before opening the next one so only one plan is current.
+      await tx.subscription.updateMany({
+        where: { companyId, endedAt: null },
+        data: { endedAt: now, status: "CANCELLED" },
+      });
+      await tx.subscription.create({
+        data: {
+          companyId,
+          planId,
+          status: status as never,
+          startsAt: now,
+          renewsAt: renewsAt ? new Date(renewsAt) : null,
+          endedAt: status === "CANCELLED" || status === "EXPIRED" ? now : null,
+        },
+      });
     });
     await recordAudit({ userId, companyId, action: "subscription.changed", entityType: "Subscription", metadata: { planId, status } });
     await notifyCompanyAdmins(companyId, "Subscription updated", `Your plan has been changed to ${plan.name} (${status}).`);
     revalidatePath(`/admin/companies/${companyId}`);
   }, "Subscription updated.");
+}
+
+/* ------------------------------------------------------------------ Platform notifications */
+
+export async function markPlatformNotificationRead(fields: { notificationId: string }): Promise<ActionResult> {
+  return runAction(async () => {
+    const { userId } = await requirePlatformAdmin();
+    const notification = await prisma.notification.findFirst({
+      where: { id: fields.notificationId, ...platformNotificationWhere(userId) },
+    });
+    if (!notification) throw new Error("Notification not found.");
+    if (!notification.readAt) {
+      await prisma.notification.update({ where: { id: notification.id }, data: { readAt: new Date() } });
+    }
+    await recordAudit({ userId, action: "notification.read", entityType: "Notification", entityId: notification.id });
+    revalidatePath("/admin/notifications");
+  }, "Marked as read.");
+}
+
+export async function markAllPlatformNotificationsRead(): Promise<ActionResult> {
+  return runAction(async () => {
+    const { userId } = await requirePlatformAdmin();
+    await prisma.notification.updateMany({
+      where: { ...platformNotificationWhere(userId), readAt: null },
+      data: { readAt: new Date() },
+    });
+    await recordAudit({ userId, action: "notification.read_all", entityType: "Notification" });
+    revalidatePath("/admin/notifications");
+  }, "All notifications marked as read.");
 }

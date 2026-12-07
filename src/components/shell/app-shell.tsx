@@ -13,6 +13,7 @@ export function AppShell({
   sections,
   user,
   logoutAction,
+  banner,
   children,
 }: {
   brand: string;
@@ -20,6 +21,7 @@ export function AppShell({
   sections: { label?: string; items: NavItem[] }[];
   user: { name: string; role: string };
   logoutAction: () => Promise<void>;
+  banner?: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -104,6 +106,11 @@ export function AppShell({
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {banner ? (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm font-medium text-amber-900">
+            {banner}
+          </div>
+        ) : null}
         <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-slate-200 bg-white px-4 lg:px-8">
           <button
             type="button"

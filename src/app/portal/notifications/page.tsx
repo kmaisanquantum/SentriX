@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { requirePortal, portalScoped } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
+import { companyNotificationWhere } from "@/lib/notifications";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -31,10 +32,7 @@ export default async function PortalNotificationsPage() {
   const scope = portalScoped(actor);
 
   const notifications = await prisma.notification.findMany({
-    where: {
-      companyId: scope.companyId,
-      OR: [{ userId: null }, { userId: actor.userId }],
-    },
+    where: companyNotificationWhere(scope.companyId, actor.userId),
     orderBy: { createdAt: "desc" },
   });
 

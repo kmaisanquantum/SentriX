@@ -34,6 +34,7 @@ export default async function AdminDashboard() {
   ]);
 
   const statusCount = (s: string) => companiesByStatus.find((c) => c.status === s)?._count._all ?? 0;
+  const totalCompanies = companiesByStatus.reduce((n, c) => n + c._count._all, 0);
   const subStatusCount = (s: string) => subsByStatus.find((c) => c.status === s)?._count._all ?? 0;
   const adapters = listAdapters();
 
@@ -42,14 +43,101 @@ export default async function AdminDashboard() {
       <PageHeader title="Platform dashboard" description="Overview of tenants, usage and recent activity." />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Pending companies" value={statusCount("PENDING")} />
+        <StatCard label="Total companies" value={totalCompanies} />
         <StatCard label="Active companies" value={statusCount("ACTIVE")} />
+        <StatCard label="Pending companies" value={statusCount("PENDING")} />
         <StatCard label="Suspended" value={statusCount("SUSPENDED")} />
         <StatCard label="Total users" value={userCount} />
         <StatCard label="Customers" value={customerCount} />
         <StatCard label="Sites" value={siteCount} />
         <StatCard label="Active subscriptions" value={subStatusCount("ACTIVE") + subStatusCount("TRIAL")} />
-        <StatCard label="Trials" value={subStatusCount("TRIAL")} />
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Company status</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(["ACTIVE", "PENDING", "SUSPENDED", "REJECTED"] as const).map((status) => {
+              const count = statusCount(status);
+              const total = totalCompanies;
+              const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+              return (
+                <div key={status}>
+                  <div className="mb-1 flex justify-between text-sm">
+                    <span className="text-slate-700">{status}</span>
+                    <span className="text-slate-500">
+                      {count} · {pct}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full ${
+                        status === "ACTIVE"
+                          ? "bg-emerald-500"
+                          : status === "PENDING"
+                            ? "bg-amber-500"
+                            : "bg-red-500"
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Subscription status</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(["ACTIVE", "TRIAL", "EXPIRED", "SUSPENDED"] as const).map((status) => {
+              const count = subStatusCount(status);
+              const total = subsByStatus.reduce((n, c) => n + c._count._all, 0);
+              const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+              return (
+                <div key={status}>
+                  <div className="mb-1 flex justify-between text-sm">
+                    <span className="text-slate-700">{status}</span>
+                    <span className="text-slate-500">
+                      {count} · {pct}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full ${
+                        status === "ACTIVE" ? "bg-brand-600" : status === "TRIAL" ? "bg-blue-400" : "bg-amber-500"
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Integration status</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {integrationConfigs.length === 0 ? (
+              <p className="text-sm text-slate-500">No company has configured an integration.</p>
+            ) : (
+              integrationConfigs.map((row) => (
+                <div key={row.status} className="flex items-center justify-between text-sm">
+                  <span className="text-slate-700">{row.status.replace(/_/g, " ")}</span>
+                  <span className="text-slate-500">{row._count._all}</span>
+                </div>
+              ))
+            )}
+            <p className="pt-1 text-xs text-slate-400">Phase 1 ships adapters as placeholders only.</p>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">

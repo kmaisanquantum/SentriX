@@ -51,6 +51,14 @@ export function StatusBadge({ status }: { status: string }) {
     CONNECTED: "green",
     NOT_CONFIGURED: "slate",
     ERROR: "red",
+    OPEN: "amber",
+    INVESTIGATING: "blue",
+    RESOLVED: "green",
+    CLOSED: "slate",
+    LOW: "slate",
+    MEDIUM: "blue",
+    HIGH: "amber",
+    CRITICAL: "red",
   };
   return <Badge tone={map[status] ?? "default"}>{status.replace(/_/g, " ")}</Badge>;
 }

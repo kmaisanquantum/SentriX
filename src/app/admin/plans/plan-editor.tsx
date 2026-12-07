@@ -15,6 +15,7 @@ export type PlanEditorValues = {
   maxUsers: number;
   maxCustomers: number;
   maxSites: number;
+  modules: string[];
   active: boolean;
 };
 
@@ -58,6 +59,16 @@ export function PlanEditor({ plan }: { plan: PlanEditorValues }) {
           <Label htmlFor={`maxSites-${plan.id}`}>Max sites</Label>
           <Input id={`maxSites-${plan.id}`} name="maxSites" type="number" min="1" defaultValue={plan.maxSites} />
           <FieldError>{state?.errors?.maxSites}</FieldError>
+        </div>
+        <div className="sm:col-span-2">
+          <Label htmlFor={`modules-${plan.id}`}>Available modules (comma separated)</Label>
+          <Input
+            id={`modules-${plan.id}`}
+            name="modules"
+            defaultValue={plan.modules.join(", ")}
+            placeholder="customers, sites, reports, integrations"
+          />
+          <FieldError>{state?.errors?.modules}</FieldError>
         </div>
         <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
           <input type="checkbox" name="active" defaultChecked={plan.active} value="true" className="h-4 w-4" />

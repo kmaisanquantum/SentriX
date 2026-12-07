@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireTenant, scoped, can, type Actor } from "@/lib/tenant";
 import { isCompanyRole, type PermissionKey } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
-import { enforceLimit } from "@/lib/subscription";
+import { companyNotificationWhere, notify } from "@/lib/notifications";
+import { enforceLimit, hasModule } from "@/lib/subscription";
 import { saveUpload, deleteUpload } from "@/lib/upload";
 import { createInviteToken } from "@/lib/tokens";
 import { sendInvitationEmail } from "@/lib/email";
@@ -15,6 +16,9 @@ import { slugify } from "@/lib/utils";
 import {
   companyProfileSchema,
   customerSchema,
+  incidentSchema,
+  reportSchema,
+  shareRecordSchema,
   siteSchema,
   inviteUserSchema,
 } from "@/lib/validation";
@@ -52,6 +56,12 @@ async function requireCompanyPermission(permission: PermissionKey): Promise<Acto
   const actor = await requireTenant();
   if (!can(actor, permission)) throw new ForbiddenError("You do not have permission to perform this action.");
   return actor;
+}
+
+async function requireModule(companyId: string, module: string): Promise<void> {
+  if (!(await hasModule(companyId, module))) {
+    throw new ForbiddenError(`Your current plan does not include the ${module} module. Upgrade your plan to continue.`);
+  }
 }
 
 async function uniqueCompanySlug(base: string): Promise<string> {
@@ -181,6 +191,13 @@ export async function inviteUserAction(_prev: FormState, formData: FormData): Pr
     const created = await prisma.user.findUniqueOrThrow({ where: { email } });
     const token = await createInviteToken(created.id);
     await sendInvitationEmail(email, name, token, actor.companyName ?? undefined);
+    await notify({
+      companyId: actor.companyId,
+      userId: created.id,
+      type: "user.invited",
+      title: "You have been invited to SentriX",
+      body: `Set your password to join ${actor.companyName ?? "your company"}.`,
+    });
     await recordAudit({
       userId: actor.userId,
       companyId: actor.companyId,
@@ -428,6 +445,13 @@ async function invitePortalUserInternal(
   });
   const token = await createInviteToken(user.id);
   await sendInvitationEmail(email, name, token, actor.companyName ?? undefined);
+  await notify({
+    companyId: actor.companyId,
+    userId: user.id,
+    type: "portal_user.invited",
+    title: "Your customer portal access",
+    body: `Set your password to access the ${actor.companyName ?? "customer"} portal.`,
+  });
   await recordAudit({
     userId: actor.userId,
     companyId: actor.companyId,
@@ -566,6 +590,237 @@ function siteSource(formData: FormData): Record<string, unknown> {
   };
 }
 
+/* ------------------------------------------------------------------ Reports */
+
+async function notifyCustomerPortalUsers(
+  companyId: string,
+  customerId: string,
+  title: string,
+  body: string,
+) {
+  const portalUsers = await prisma.customerUser.findMany({
+    where: { companyId, customerId },
+    select: { userId: true },
+  });
+  await Promise.all(
+    portalUsers.map((portalUser) =>
+      notify({ companyId, userId: portalUser.userId, type: "customer.share", title, body }),
+    ),
+  );
+}
+
+export async function createReportAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const actor = await requireCompanyPermission("reports:write");
+    const parsed = reportSchema.safeParse(Object.fromEntries(formData.entries()));
+    if (!parsed.success) return zodState(parsed.error);
+    const data = parsed.data;
+    const scope = scoped(actor);
+    await requireModule(scope.companyId, "reports");
+    await scope.customer(data.customerId);
+
+    const report = await prisma.report.create({
+      data: {
+        companyId: scope.companyId,
+        customerId: data.customerId,
+        title: data.title,
+        summary: data.summary,
+        periodStart: data.periodStart ?? null,
+        periodEnd: data.periodEnd ?? null,
+        sharedWithCustomer: data.sharedWithCustomer,
+      },
+    });
+    if (data.sharedWithCustomer) {
+      await notifyCustomerPortalUsers(scope.companyId, data.customerId, "New report available", report.title);
+    }
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: "report.created",
+      entityType: "Report",
+      entityId: report.id,
+      metadata: { sharedWithCustomer: data.sharedWithCustomer },
+    });
+    revalidatePath("/app/reports");
+    revalidatePath("/app");
+    return { ok: true, message: "Report created." };
+  } catch (error) {
+    return { ok: false, message: errorMessage(error) };
+  }
+}
+
+export async function toggleReportShareAction(fields: { id: string; shared: boolean }): Promise<ActionResult> {
+  return runAction(async () => {
+    const actor = await requireCompanyPermission("reports:write");
+    const scope = scoped(actor);
+    const parsed = shareRecordSchema.safeParse(fields);
+    if (!parsed.success) throw new ValidationError("Invalid report.");
+    await requireModule(scope.companyId, "reports");
+    const report = await prisma.report.findFirst({
+      where: { id: parsed.data.id, companyId: scope.companyId, deletedAt: null },
+    });
+    if (!report) throw new ForbiddenError("Report not found.");
+    await prisma.report.update({
+      where: { id: report.id },
+      data: { sharedWithCustomer: parsed.data.shared },
+    });
+    if (parsed.data.shared) {
+      await notifyCustomerPortalUsers(scope.companyId, report.customerId, "New report available", report.title);
+    }
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: parsed.data.shared ? "report.shared" : "report.unshared",
+      entityType: "Report",
+      entityId: report.id,
+    });
+    revalidatePath("/app/reports");
+  }, "Report visibility updated.");
+}
+
+export async function deleteReportAction(fields: { id: string }): Promise<ActionResult> {
+  return runAction(async () => {
+    const actor = await requireCompanyPermission("reports:write");
+    const scope = scoped(actor);
+    await requireModule(scope.companyId, "reports");
+    const report = await prisma.report.findFirst({
+      where: { id: fields.id, companyId: scope.companyId, deletedAt: null },
+    });
+    if (!report) throw new ForbiddenError("Report not found.");
+    await prisma.report.update({ where: { id: report.id }, data: { deletedAt: new Date() } });
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: "report.deleted",
+      entityType: "Report",
+      entityId: report.id,
+    });
+    revalidatePath("/app/reports");
+  }, "Report removed.");
+}
+
+/* ------------------------------------------------------------------ Incidents */
+
+export async function createIncidentAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const actor = await requireCompanyPermission("incidents:write");
+    const parsed = incidentSchema.safeParse(Object.fromEntries(formData.entries()));
+    if (!parsed.success) return zodState(parsed.error);
+    const data = parsed.data;
+    const scope = scoped(actor);
+    await requireModule(scope.companyId, "incidents");
+    await scope.customer(data.customerId);
+    if (data.siteId) {
+      const site = await scope.site(data.siteId);
+      if (site.customerId !== data.customerId) throw new ValidationError("The site does not belong to that customer.");
+    }
+
+    const incident = await prisma.incident.create({
+      data: {
+        companyId: scope.companyId,
+        customerId: data.customerId,
+        siteId: data.siteId ?? null,
+        title: data.title,
+        description: data.description,
+        severity: data.severity,
+        status: data.status,
+        occurredAt: data.occurredAt ?? new Date(),
+        sharedWithCustomer: data.sharedWithCustomer,
+      },
+    });
+    if (data.sharedWithCustomer) {
+      await notifyCustomerPortalUsers(scope.companyId, data.customerId, "Incident shared with you", incident.title);
+    }
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: "incident.created",
+      entityType: "Incident",
+      entityId: incident.id,
+      metadata: { severity: data.severity, sharedWithCustomer: data.sharedWithCustomer },
+    });
+    revalidatePath("/app/incidents");
+    revalidatePath("/app");
+    return { ok: true, message: "Incident recorded." };
+  } catch (error) {
+    return { ok: false, message: errorMessage(error) };
+  }
+}
+
+export async function toggleIncidentShareAction(fields: { id: string; shared: boolean }): Promise<ActionResult> {
+  return runAction(async () => {
+    const actor = await requireCompanyPermission("incidents:write");
+    const scope = scoped(actor);
+    const parsed = shareRecordSchema.safeParse(fields);
+    if (!parsed.success) throw new ValidationError("Invalid incident.");
+    await requireModule(scope.companyId, "incidents");
+    const incident = await prisma.incident.findFirst({
+      where: { id: parsed.data.id, companyId: scope.companyId, deletedAt: null },
+    });
+    if (!incident) throw new ForbiddenError("Incident not found.");
+    await prisma.incident.update({
+      where: { id: incident.id },
+      data: { sharedWithCustomer: parsed.data.shared },
+    });
+    if (parsed.data.shared) {
+      await notifyCustomerPortalUsers(scope.companyId, incident.customerId, "Incident shared with you", incident.title);
+    }
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: parsed.data.shared ? "incident.shared" : "incident.unshared",
+      entityType: "Incident",
+      entityId: incident.id,
+    });
+    revalidatePath("/app/incidents");
+  }, "Incident visibility updated.");
+}
+
+export async function updateIncidentStatusAction(fields: { id: string; status: string }): Promise<ActionResult> {
+  return runAction(async () => {
+    const actor = await requireCompanyPermission("incidents:write");
+    const scope = scoped(actor);
+    const status = z.enum(["OPEN", "INVESTIGATING", "RESOLVED", "CLOSED"]).safeParse(fields.status);
+    if (!status.success) throw new ValidationError("Choose a valid incident status.");
+    await requireModule(scope.companyId, "incidents");
+    const incident = await prisma.incident.findFirst({
+      where: { id: fields.id, companyId: scope.companyId, deletedAt: null },
+    });
+    if (!incident) throw new ForbiddenError("Incident not found.");
+    await prisma.incident.update({ where: { id: incident.id }, data: { status: status.data } });
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: "incident.status.changed",
+      entityType: "Incident",
+      entityId: incident.id,
+      metadata: { status: status.data },
+    });
+    revalidatePath("/app/incidents");
+  }, "Incident status updated.");
+}
+
+export async function deleteIncidentAction(fields: { id: string }): Promise<ActionResult> {
+  return runAction(async () => {
+    const actor = await requireCompanyPermission("incidents:write");
+    const scope = scoped(actor);
+    await requireModule(scope.companyId, "incidents");
+    const incident = await prisma.incident.findFirst({
+      where: { id: fields.id, companyId: scope.companyId, deletedAt: null },
+    });
+    if (!incident) throw new ForbiddenError("Incident not found.");
+    await prisma.incident.update({ where: { id: incident.id }, data: { deletedAt: new Date() } });
+    await recordAudit({
+      userId: actor.userId,
+      companyId: scope.companyId,
+      action: "incident.deleted",
+      entityType: "Incident",
+      entityId: incident.id,
+    });
+    revalidatePath("/app/incidents");
+  }, "Incident removed.");
+}
+
 /* ------------------------------------------------------------------ Notifications */
 
 export async function markCompanyNotificationRead(fields: { notificationId: string }): Promise<ActionResult> {
@@ -592,7 +847,7 @@ export async function markAllCompanyNotificationsRead(): Promise<ActionResult> {
     const actor = await requireCompanyPermission("notifications:read");
     const scope = scoped(actor);
     await prisma.notification.updateMany({
-      where: { companyId: scope.companyId, readAt: null, OR: [{ userId: null }, { userId: actor.userId }] },
+      where: { ...companyNotificationWhere(scope.companyId, actor.userId), readAt: null },
       data: { readAt: new Date() },
     });
     await recordAudit({

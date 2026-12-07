@@ -12,6 +12,7 @@ import { saveUpload } from "@/lib/upload";
 import { sendPasswordResetEmail, sendRegistrationReceivedEmail } from "@/lib/email";
 import { consumeAuthToken, createResetToken } from "@/lib/tokens";
 import { registerLimiter, forgotPasswordLimiter } from "@/lib/rate-limit";
+import { getPlatformSettings } from "@/lib/platform";
 import { errorMessage } from "@/lib/errors";
 import { slugify } from "@/lib/utils";
 import {
@@ -49,6 +50,11 @@ export async function registerCompany(_prev: FormState, formData: FormData): Pro
   const source = ip();
   if (!registerLimiter.check(source).allowed) {
     return { ok: false, message: "Too many registration attempts. Please try again later." };
+  }
+
+  const settings = await getPlatformSettings();
+  if (!settings.allowRegistrations) {
+    return { ok: false, message: "New company registrations are currently closed. Please contact platform support." };
   }
 
   const parsed = registrationSchema.safeParse(Object.fromEntries(formData.entries()));
