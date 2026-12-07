@@ -1,5 +1,6 @@
 import { requireTenant, scoped } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
+import { companyNotificationWhere } from "@/lib/notifications";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,7 +15,7 @@ export default async function NotificationsPage() {
   const scope = scoped(actor);
 
   const notifications = await prisma.notification.findMany({
-    where: { companyId: scope.companyId, OR: [{ userId: null }, { userId: actor.userId }] },
+    where: companyNotificationWhere(scope.companyId, actor.userId),
     orderBy: { createdAt: "desc" },
     take: 100,
   });

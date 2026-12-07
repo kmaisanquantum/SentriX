@@ -1,4 +1,6 @@
 import { requireTenant } from "@/lib/tenant";
+import { getPlatformSettings } from "@/lib/platform";
+import { getActiveSubscription } from "@/lib/subscription";
 import { ROLE_NAMES, type RoleKey } from "@/lib/permissions";
 import { AppShell, type NavItem } from "@/components/shell/app-shell";
 import { logoutAction } from "@/app/(auth)/actions";
@@ -7,6 +9,9 @@ export const metadata = { title: "Workspace — SentriX" };
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireTenant();
+  const settings = await getPlatformSettings();
+  const subscription = await getActiveSubscription(actor.companyId!);
+  const modules = subscription?.plan.modules ?? [];
   const perms = actor.permissions;
 
   const sections: { label?: string; items: NavItem[] }[] = [
@@ -20,15 +25,21 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     {
       label: "Operations",
       items: [
-        { href: "/app/customers", label: "Customers" },
-        { href: "/app/sites", label: "Sites" },
+        ...(modules.includes("customers") ? [{ href: "/app/customers", label: "Customers" }] : []),
+        ...(modules.includes("sites") ? [{ href: "/app/sites", label: "Sites" }] : []),
+        ...(perms.includes("reports:read") && modules.includes("reports")
+          ? [{ href: "/app/reports", label: "Reports" }]
+          : []),
+        ...(perms.includes("incidents:read") && modules.includes("incidents")
+          ? [{ href: "/app/incidents", label: "Incidents" }]
+          : []),
       ],
     },
     {
       label: "Administration",
       items: [
         ...(perms.includes("users:read") ? [{ href: "/app/users", label: "Users" }] : []),
-        { href: "/app/integrations", label: "Integrations" },
+        ...(modules.includes("integrations") ? [{ href: "/app/integrations", label: "Integrations" }] : []),
       ],
     },
     {
@@ -51,6 +62,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       sections={sections}
       user={{ name: actor.name, role: roleLabel }}
       logoutAction={logoutAction}
+      banner={settings.maintenanceMode ? "Maintenance mode is active. Some features may be temporarily unavailable." : null}
     >
       {children}
     </AppShell>

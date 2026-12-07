@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireTenant, scoped } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
+import { companyNotificationWhere } from "@/lib/notifications";
 import { limitsOverview, LIMIT_LABEL, type LimitKind } from "@/lib/subscription";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle, StatCard } from "@/components/ui/card";
@@ -16,13 +17,27 @@ export default async function WorkspaceDashboard() {
   const scope = scoped(actor);
   const companyId = scope.companyId;
 
-  const [userCount, customerCount, siteCount, activeSites, notifications, audit, limits, company] = await Promise.all([
+  const [
+    userCount,
+    customerCount,
+    siteCount,
+    activeSites,
+    reportCount,
+    incidentCount,
+    notifications,
+    audit,
+    limits,
+    company,
+    integrationConfigs,
+  ] = await Promise.all([
     prisma.companyMembership.count({ where: { companyId, user: { deletedAt: null } } }),
     prisma.customer.count({ where: { companyId, deletedAt: null } }),
     prisma.site.count({ where: { companyId, deletedAt: null } }),
     prisma.site.count({ where: { companyId, deletedAt: null, status: "ACTIVE" } }),
+    prisma.report.count({ where: { companyId, deletedAt: null } }),
+    prisma.incident.count({ where: { companyId, deletedAt: null } }),
     prisma.notification.findMany({
-      where: { companyId, OR: [{ userId: null }, { userId: actor.userId }] },
+      where: companyNotificationWhere(companyId, actor.userId),
       orderBy: { createdAt: "desc" },
       take: 5,
     }),
@@ -31,9 +46,16 @@ export default async function WorkspaceDashboard() {
       : Promise.resolve([]),
     limitsOverview(companyId),
     prisma.company.findUnique({ where: { id: companyId } }),
+    prisma.integrationConfiguration.findMany({
+      where: { companyId },
+      include: { integration: { select: { key: true } } },
+    }),
   ]);
 
   const adapters = listAdapters();
+  const integrationStatus = new Map(
+    integrationConfigs.map((config) => [config.integration.key, config.status]),
+  );
   const isDemo = actor.isDemo;
 
   return (
@@ -44,10 +66,12 @@ export default async function WorkspaceDashboard() {
         actions={isDemo ? <DemoBadge /> : null}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard label="Users" value={userCount} hint={limits.max.users ? `of ${limits.max.users} seats` : undefined} />
         <StatCard label="Customers" value={customerCount} hint={limits.max.customers ? `of ${limits.max.customers}` : undefined} />
         <StatCard label="Sites" value={siteCount} hint={`${activeSites} active`} />
+        <StatCard label="Reports" value={reportCount} hint="Customer reports" />
+        <StatCard label="Incidents" value={incidentCount} hint="Recorded incidents" />
         <StatCard
           label="Subscription"
           value={limits.subscription ? limits.subscription.plan.name : "None"}
@@ -105,7 +129,7 @@ export default async function WorkspaceDashboard() {
             {adapters.map((adapter) => (
               <div key={adapter.key} className="flex items-center justify-between text-sm">
                 <span className="text-slate-700">{adapter.name}</span>
-                <StatusBadge status="NOT_CONFIGURED" />
+                <StatusBadge status={integrationStatus.get(adapter.key) ?? "NOT_CONFIGURED"} />
               </div>
             ))}
             <div className="pt-1">
@@ -178,6 +202,36 @@ export default async function WorkspaceDashboard() {
           </Card>
         )}
       </div>
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Quick actions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { href: "/app/customers", label: "Manage customers", hint: "Register and assign customer accounts" },
+              { href: "/app/sites", label: "Manage protected sites", hint: "Add sites and map their locations" },
+              { href: "/app/users", label: "Invite team members", hint: "Add users and assign roles" },
+              { href: "/app/settings", label: "Company profile", hint: "Update details and logo" },
+              ...(limits.subscription?.plan.modules.includes("reports")
+                ? [{ href: "/app/reports", label: "Customer reports", hint: "Create and share reports" }]
+                : []),
+              ...(limits.subscription?.plan.modules.includes("incidents")
+                ? [{ href: "/app/incidents", label: "Incidents", hint: "Record and share incidents" }]
+                : []),
+            ].map((action) => (
+              <Link
+                key={action.href}
+                href={action.href}
+                className="rounded-lg border border-slate-200 px-4 py-3 transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+              >
+                <p className="text-sm font-medium text-slate-900">{action.label}</p>
+                <p className="mt-0.5 text-xs text-slate-500">{action.hint}</p>
+              </Link>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

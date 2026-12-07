@@ -14,6 +14,19 @@ export const passwordSchema = z
   .max(200, "Password is too long.");
 export const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address.");
 
+// Checkboxes are absent from FormData when unchecked, so treat undefined/"" as false.
+const checkboxSchema = z
+  .union([
+    z.literal("true"),
+    z.literal("on"),
+    z.literal("1"),
+    z.literal("false"),
+    z.literal(""),
+    z.boolean(),
+    z.undefined(),
+  ])
+  .transform((value) => value === true || value === "true" || value === "on" || value === "1");
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, "Enter your password."),
@@ -115,6 +128,39 @@ export const inviteUserSchema = z.object({
   roleKey: z.enum(["COMPANY_ADMIN", "OPERATIONS_MANAGER", "SUPERVISOR", "SECURITY_OFFICER"]),
 });
 
+const optionalDate = z
+  .union([z.string().date(), z.literal("")])
+  .optional()
+  .transform((value) => (value ? new Date(value) : undefined));
+
+export const reportSchema = z.object({
+  customerId: z.string().uuid("Choose a customer."),
+  title: z.string().trim().min(2, "Title is required.").max(160),
+  summary: optionalText(4000),
+  periodStart: optionalDate,
+  periodEnd: optionalDate,
+  sharedWithCustomer: checkboxSchema,
+});
+
+export const incidentSchema = z.object({
+  customerId: z.string().uuid("Choose a customer."),
+  siteId: z
+    .union([z.string().uuid(), z.literal("")])
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  title: z.string().trim().min(2, "Title is required.").max(160),
+  description: optionalText(4000),
+  severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).default("MEDIUM"),
+  status: z.enum(["OPEN", "INVESTIGATING", "RESOLVED", "CLOSED"]).default("OPEN"),
+  occurredAt: optionalDate,
+  sharedWithCustomer: checkboxSchema,
+});
+
+export const shareRecordSchema = z.object({
+  id: z.string().uuid(),
+  shared: checkboxSchema,
+});
+
 export const contactDetailsSchema = z.object({
   name: z.string().trim().min(2, "Name is required.").max(120),
   phone: optionalText(40),
@@ -129,7 +175,17 @@ export const planSchema = z.object({
   maxUsers: z.coerce.number().int().min(1).max(1_000_000),
   maxCustomers: z.coerce.number().int().min(1).max(1_000_000),
   maxSites: z.coerce.number().int().min(1).max(1_000_000),
-  active: z.coerce.boolean().optional().default(true),
+  modules: z
+    .string()
+    .max(500)
+    .optional()
+    .transform((v) =>
+      (v ?? "")
+        .split(",")
+        .map((m) => m.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  active: checkboxSchema,
 });
 
 export const announcementSchema = z.object({
@@ -144,8 +200,8 @@ export const announcementSchema = z.object({
 export const settingsSchema = z.object({
   supportEmail: emailSchema,
   platformName: z.string().trim().min(2).max(80),
-  allowRegistrations: z.coerce.boolean().optional().default(true),
-  maintenanceMode: z.coerce.boolean().optional().default(false),
+  allowRegistrations: checkboxSchema,
+  maintenanceMode: checkboxSchema,
 });
 
 export const subscriptionChangeSchema = z.object({

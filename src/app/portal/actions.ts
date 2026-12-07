@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePortal, portalScoped } from "@/lib/tenant";
 import { recordAudit, requestIp } from "@/lib/audit";
+import { companyNotificationWhere } from "@/lib/notifications";
 import { ForbiddenError } from "@/lib/errors";
 import { runAction, type ActionResult, type FormState } from "@/lib/action";
 import { contactDetailsSchema } from "@/lib/validation";
@@ -28,8 +29,7 @@ export async function markNotificationRead(fields: { notificationId: string }): 
     const notification = await prisma.notification.findFirst({
       where: {
         id: fields.notificationId,
-        companyId: scope.companyId,
-        OR: [{ userId: null }, { userId: actor.userId }],
+        ...companyNotificationWhere(scope.companyId, actor.userId),
       },
     });
     if (!notification) throw new ForbiddenError("Notification not found.");
@@ -55,11 +55,7 @@ export async function markAllNotificationsRead(): Promise<ActionResult> {
     const scope = portalScoped(actor);
 
     await prisma.notification.updateMany({
-      where: {
-        companyId: scope.companyId,
-        readAt: null,
-        OR: [{ userId: null }, { userId: actor.userId }],
-      },
+      where: { ...companyNotificationWhere(scope.companyId, actor.userId), readAt: null },
       data: { readAt: new Date() },
     });
 

@@ -19,22 +19,26 @@ async function main() {
   }
   const plans: [PlanTier, string, number, number, number, number, number, string[]][] = [
     ["STARTER", "Starter", 49, 490, 5, 10, 20, ["customers", "sites"]],
-    ["GROWTH", "Growth", 149, 1490, 20, 50, 100, ["customers", "sites", "reports"]],
-    ["PROFESSIONAL", "Professional", 399, 3990, 75, 250, 500, ["customers", "sites", "reports", "integrations"]],
-    ["ENTERPRISE", "Enterprise", 999, 9990, 500, 2000, 5000, ["customers", "sites", "reports", "integrations", "api"]],
+    ["GROWTH", "Growth", 149, 1490, 20, 50, 100, ["customers", "sites", "reports", "incidents"]],
+    ["PROFESSIONAL", "Professional", 399, 3990, 75, 250, 500, ["customers", "sites", "reports", "incidents", "integrations"]],
+    ["ENTERPRISE", "Enterprise", 999, 9990, 500, 2000, 5000, ["customers", "sites", "reports", "incidents", "integrations", "api"]],
   ];
   for (const [tier, name, m, a, u, c, s, modules] of plans)
     await db.subscriptionPlan.upsert({ where: { tier }, update: {}, create: { tier, name, monthlyPrice: m, annualPrice: a, maxUsers: u, maxCustomers: c, maxSites: s, modules, description: `${name} plan (placeholder pricing; edit in admin)` } });
 
   const integrations = [
-    ["frigate", "Frigate CCTV", "Video surveillance", "Camera feeds, events and video intelligence. Planned for Phase 2.", true],
-    ["traccar", "Traccar GPS Tracking", "Tracking", "Vehicle and asset tracking. Planned for Phase 3.", true],
-    ["guard-patrol", "Guard & Patrol Management", "Operations", "Guard tours, check-ins and incident operations. Planned for Phase 4.", false],
-    ["drones", "Drone Systems", "Aerial", "Drone telemetry and aerial surveillance. Planned for Phase 5.", false],
-    ["external-api", "External APIs", "Developer", "Webhooks and public API access. Planned.", false],
+    ["frigate", "Frigate CCTV", "Video surveillance", "Camera feeds, events and video intelligence. Planned for Phase 2.", "/docs/integrations#frigate"],
+    ["traccar", "Traccar GPS Tracking", "Tracking", "Vehicle and asset tracking. Planned for Phase 3.", "/docs/integrations#traccar"],
+    ["guard-patrol", "Guard & Patrol Management", "Operations", "Guard tours, check-ins and incident operations. Planned for Phase 4.", "/docs/integrations#guard-patrol"],
+    ["drones", "Drone Systems", "Aerial", "Drone telemetry and aerial surveillance. Planned for Phase 5.", "/docs/integrations#drones"],
+    ["external-api", "External APIs", "Developer", "Webhooks and public API access. Planned.", "/docs/integrations#external-api"],
   ] as const;
-  for (const [key, name, category, description] of integrations)
-    await db.integration.upsert({ where: { key }, update: {}, create: { key, name, category, description, available: false } });
+  for (const [key, name, category, description, docsUrl] of integrations)
+    await db.integration.upsert({
+      where: { key },
+      update: { name, category, description, docsUrl, available: false },
+      create: { key, name, category, description, docsUrl, available: false },
+    });
 
   if (process.env.SEED_DEMO === "true") {
     const pw = crypto.randomBytes(12).toString("base64url");

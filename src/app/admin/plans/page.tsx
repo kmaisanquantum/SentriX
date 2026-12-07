@@ -29,6 +29,7 @@ export default async function AdminPlansPage() {
                   maxUsers: plan.maxUsers,
                   maxCustomers: plan.maxCustomers,
                   maxSites: plan.maxSites,
+                  modules: plan.modules,
                   active: plan.active,
                 }}
               />

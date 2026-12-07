@@ -28,9 +28,9 @@ Auth.js — for managing security companies, their customers and sites.
   search + filters and a MapLibre/OpenStreetMap map, subscription view with history and limit
   enforcement, integration directory cards, notifications, company settings and a company audit log
   (COMPANY_ADMIN only).
-- **Customer portal** (`/portal`): dashboard with assigned sites, notifications, service info and
-  editing your own contact details only. Reports and shared incidents show a clear **"Coming soon"**
-  empty state — that data does not exist in Phase 1.
+- **Customer portal** (`/portal`): dashboard with assigned sites, shared reports and incidents,
+  notifications, service info, company profile and editing your own contact details only. Customers
+  only ever see records explicitly shared with their own customer account.
 - **Integration adapters** (`src/modules/integrations`): an `IntegrationAdapter` interface
   (`testConnection`, `getStatus`) plus a registry and stubs for `frigate`, `traccar`, `drones`,
   `guard-patrol` and `external-api`. Placeholders only — they never report as "Connected".
@@ -43,9 +43,10 @@ Auth.js — for managing security companies, their customers and sites.
 
 ### Coming soon (labelled in the UI)
 
-Integrations (frigate, traccar, drones, guard-patrol, external-api), reports, shared incidents,
-in-app notification preferences and subscription self-service upgrades. No payment gateway is
-included. There are no dead buttons — anything not implemented is labelled "Coming soon".
+External integrations (frigate, traccar, drones, guard-patrol, external-api), in-app notification
+preferences and subscription self-service upgrades. No payment gateway is included. There are no
+dead buttons — anything not implemented is labelled "Coming soon". Reports, incidents and the
+integration directory are gated by the modules included in a company's active plan.
 
 ## Tech stack
 
@@ -56,7 +57,7 @@ in `src/components/ui` (button, input, dialog, table, toast, badge, skeleton, �
 ## Local setup
 
 ```bash
-cp env.example .env          # fill DATABASE_URL and AUTH_SECRET (openssl rand -base64 32)
+cp .env.example .env          # fill DATABASE_URL and AUTH_SECRET (openssl rand -base64 32)
 npm install
 npx prisma migrate dev       # applies prisma/migrations (COMMIT this folder)
 npm run db:seed              # roles, plans, integration placeholders (SEED_DEMO=true adds demo data)
@@ -75,9 +76,10 @@ TEST_DATABASE_URL="postgresql://user:pass@127.0.0.1:5432/sentrix_test?schema=pub
 ```
 
 Coverage: registration, login / lockout, company approval, the invitation + password-reset flow,
-role permissions vs protected actions, customer & site CRUD, subscription limits, customer-portal
-isolation, audit-log append-only (UPDATE/DELETE fail) and **tenant isolation** (Company A can never
-read or mutate Company B's customer, site, user or notification through any action or route).
+role permissions vs protected actions, customer & site CRUD, subscription limits, report and incident
+creation + customer sharing, plan module gating, customer-portal isolation, audit-log append-only
+(UPDATE/DELETE fail) and **tenant isolation** (Company A can never read or mutate Company B's
+customer, site, user, notification, report or incident through any action or route).
 
 ## Audit-log immutability
 
@@ -93,7 +95,7 @@ FOR EACH ROW EXECUTE FUNCTION audit_immutable();
 (Company/user deletion nulls audit FKs, which is an `UPDATE`; the schema uses soft deletion for
 those.)
 
-## Deploy on Vultr + Coolify (sentrix.dspng.tech)
+## Deploy on Vultr + Coolify (sentrix.dspng.space)
 
 ### 1. VPS and Coolify
 
@@ -104,7 +106,7 @@ those.)
 
 ### 2. DNS
 
-Add an **A record** `sentrix.dspng.tech` → your server IP (in your DNS provider for `dspng.space`).
+Add an **A record** `sentrix.dspng.space` → your server IP (in your DNS provider for `dspng.space`).
 Wait for it to propagate before enabling HTTPS in Coolify.
 
 ### 3. Application resource (GitHub → Coolify)
@@ -128,14 +130,14 @@ Wait for it to propagate before enabling HTTPS in Coolify.
 | `DATABASE_URL` | the internal Postgres URL from step 4 |
 | `AUTH_SECRET` | `openssl rand -base64 32` (generate your own) |
 | `AUTH_TRUST_HOST` | `true` |
-| `AUTH_URL` | `https://sentrix.dspng.tech` |
-| `APP_URL` | `https://sentrix.dspng.tech` |
+| `AUTH_URL` | `https://sentrix.dspng.space` |
+| `APP_URL` | `https://sentrix.dspng.space` |
 | `UPLOAD_DIR` | `/app/uploads` |
 | `SMTP_HOST` | your SMTP host (optional — see below) |
 | `SMTP_PORT` | e.g. `587` |
 | `SMTP_USER` | SMTP username |
 | `SMTP_PASS` | SMTP password |
-| `MAIL_FROM` | e.g. `SentriX <no-reply@sentrix.dspng.tech>` |
+| `MAIL_FROM` | e.g. `SentriX <no-reply@sentrix.dspng.space>` |
 
 If the SMTP variables are omitted, outgoing email is logged to the container console instead of
 being sent — useful while staging.
@@ -153,7 +155,7 @@ In the resource's **Webhooks** tab, copy the **GitHub webhook URL** and add it t
 
 ### 8. Domain + HTTPS
 
-Set the app resource's **Domain** to `https://sentrix.dspng.tech` and enable HTTPS — Coolify
+Set the app resource's **Domain** to `https://sentrix.dspng.space` and enable HTTPS — Coolify
 provisions a Let's Encrypt certificate automatically once DNS resolves.
 
 ### 9. Run the seed and create the first admin (once)
@@ -170,7 +172,7 @@ to run if a platform admin already exists. Run the seed **without** `SEED_DEMO` 
 
 ### 10. Smoke test
 
-`https://sentrix.dspng.tech/api/health` → `{"status":"ok"}`. Then log in at `/login`, register a
+`https://sentrix.dspng.space/api/health` → `{"status":"ok"}`. Then log in at `/login`, register a
 test company, approve it from `/admin`, and confirm the site map renders.
 
 ### 11. Backup and restore

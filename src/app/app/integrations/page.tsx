@@ -1,17 +1,44 @@
 import { requireTenant } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
+import { hasModule } from "@/lib/subscription";
+import Link from "next/link";
 import { listAdapters, getAdapter } from "@/modules/integrations";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Alert } from "@/components/ui/empty-state";
+import { Alert, EmptyState } from "@/components/ui/empty-state";
+import { formatDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export default async function IntegrationsPage() {
-  await requireTenant();
+  const actor = await requireTenant();
+  if (!(await hasModule(actor.companyId!, "integrations"))) {
+    return (
+      <div>
+        <PageHeader title="Integrations" />
+        <Card>
+          <CardContent>
+            <EmptyState
+              title="Integrations are not included in your plan"
+              description="Upgrade your subscription to access the integration directory."
+            />
+            <p className="mt-3 text-center text-sm">
+              <Link href="/app/subscription" className="text-brand-600 hover:underline">
+                View plans and subscription →
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
-  const catalogue = await prisma.integration.findMany({ orderBy: { name: "asc" } });
+  const [catalogue, configs] = await Promise.all([
+    prisma.integration.findMany({ orderBy: { name: "asc" } }),
+    prisma.integrationConfiguration.findMany({ where: { companyId: actor.companyId! } }),
+  ]);
+  const configByIntegration = new Map(configs.map((config) => [config.integrationId, config]));
 
   return (
     <div>
@@ -27,6 +54,7 @@ export default async function IntegrationsPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {catalogue.map((integration) => {
           const adapter = getAdapter(integration.key);
+          const config = configByIntegration.get(integration.id);
           return (
             <Card key={integration.id}>
               <CardHeader>
@@ -34,7 +62,7 @@ export default async function IntegrationsPage() {
                   <CardTitle>{integration.name}</CardTitle>
                   <div className="flex flex-col items-end gap-1">
                     <Badge tone="slate">Coming soon</Badge>
-                    <StatusBadge status="NOT_CONFIGURED" />
+                    <StatusBadge status={config?.status ?? "NOT_CONFIGURED"} />
                   </div>
                 </div>
               </CardHeader>
@@ -48,9 +76,14 @@ export default async function IntegrationsPage() {
                     </a>
                   ) : null}
                 </div>
-                <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                  Adapter: {adapter ? adapter.key : "not registered"} · {adapter?.implemented ? "available" : "placeholder"}
-                </p>
+                <div className="space-y-1 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                  <p>Configuration: {config ? config.status.replace(/_/g, " ") : "Not configured"}</p>
+                  <p>Last connection check: {config?.lastCheckedAt ? formatDateTime(config.lastCheckedAt) : "Never"}</p>
+                  <p>
+                    Adapter: {adapter ? adapter.key : "not registered"} ·{" "}
+                    {adapter?.implemented ? "available" : "placeholder"}
+                  </p>
+                </div>
               </CardContent>
             </Card>
           );

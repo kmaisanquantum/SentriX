@@ -3,6 +3,7 @@ import type { CompanyStatus, UserStatus } from "@prisma/client";
 import { auth } from "./auth";
 import { prisma } from "./prisma";
 import { ForbiddenError } from "./errors";
+import { companyNotificationWhere } from "./notifications";
 import {
   PERMISSIONS,
   isCustomerRole,
@@ -193,7 +194,7 @@ export function scoped(actor: Actor) {
     },
     async notification(notificationId: string) {
       const notification = await prisma.notification.findFirst({
-        where: { id: notificationId, companyId },
+        where: { id: notificationId, ...companyNotificationWhere(companyId, actor.userId) },
       });
       if (!notification) throw new ForbiddenError("Notification not found.");
       return notification;

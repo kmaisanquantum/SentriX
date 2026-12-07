@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { headers } from "next/headers";
 import { prisma } from "./prisma";
 
 export type AuditInput = {
@@ -10,6 +11,15 @@ export type AuditInput = {
   metadata?: Prisma.InputJsonValue;
   ipAddress?: string | null;
 };
+
+async function currentIp(): Promise<string | null> {
+  try {
+    return requestIp(headers());
+  } catch {
+    // Called outside a request scope (tests, scripts, background jobs).
+    return null;
+  }
+}
 
 // Append-only audit helper. The app never updates or deletes audit rows, and the database
 // trigger added to the init migration blocks UPDATE/DELETE at the storage layer too.
@@ -23,7 +33,7 @@ export async function recordAudit(input: AuditInput): Promise<void> {
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
         metadata: input.metadata ?? undefined,
-        ipAddress: input.ipAddress ?? null,
+        ipAddress: input.ipAddress ?? (await currentIp()),
       },
     });
   } catch (error) {
